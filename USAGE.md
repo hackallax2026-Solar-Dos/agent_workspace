@@ -2,7 +2,7 @@
 
 ## Start a new chat or agent
 
-1. Open the cloned repository in your coding agent. In ChatGPT, connect Notion if available and provide repository access if the environment supports it. See [SETUP.md](SETUP.md) for first-time setup.
+1. Open the cloned repository in your coding agent. Use the built-in Notion connector in Claude Code or ChatGPT Desktop when available; use manual MCP as a fallback. In ChatGPT, connect Notion and provide repository access if the environment supports it. See [SETUP.md](SETUP.md) for first-time setup.
 2. Copy the prompt below, replacing the brackets. Include your first name so the agent can name its branch.
 
 ```text

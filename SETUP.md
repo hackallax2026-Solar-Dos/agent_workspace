@@ -13,13 +13,27 @@ cd agent_workspace
 
 Open the folder in your editor or agent. Read [AGENTS.md](AGENTS.md), the canonical agent instructions, and check the Notion project home for current tasks, decisions, and blockers. Follow the [knowledge standard](docs/knowledge-standard.md) to find and document information consistently. Confirm that you can see the page; its access is separate from GitHub access.
 
-## 2. Connect your agent
+## 2. Connect your agent to Notion
 
-- **Claude Code:** Open this folder in Claude Code. `CLAUDE.md` points it to `AGENTS.md`, and `.claude/skills/` exposes the shared skills. Connect an authorized Notion MCP integration using your Claude Code configuration and grant it access to the project home. Verify by asking Claude to read the page. Follow the integration's current authentication instructions and store credentials outside this repository.
-- **ChatGPT / Codex:** Connect the Notion app in ChatGPT if available and grant access to the project home. For code work, open the checkout in Codex; it can read `AGENTS.md` and discover `.agents/skills/`. ChatGPT access to local files and Git varies by environment: attach or share an approved context export when it cannot access the checkout.
-- **Other agents:** Give the agent access to this checkout and explicitly ask it to read `AGENTS.md`. If it cannot discover the skills automatically, point it to `.agents/skills/notion/SKILL.md` and `.agents/skills/export/SKILL.md`. Connect Notion if its environment supports it.
+**Preferred: use the built-in Notion connector or app** in the agent you are using. Connect your own account, select the correct Notion workspace, and authorize access to the project home and its children. Connector availability and write capabilities depend on the product, account, and workspace settings.
 
-If an agent cannot access Notion, ask a connected teammate to produce a local context export. Check its timestamp, revision, and omissions; it is a snapshot, not a live connection.
+- **Claude Code:** Open this folder in Claude Code. `CLAUDE.md` points to `AGENTS.md`, and `.claude/skills/` exposes the shared skills. If the Notion connector or plugin is available in your Claude Code environment, enable it and complete its sign-in and authorization flow. Check that it is available in the actual Claude Code session; a connection in another Claude product does not necessarily carry over. See [Claude's Notion connector](https://claude.com/connectors/notion).
+- **ChatGPT Desktop:** In Settings, open Apps or Plugins, find Notion, connect your account, and authorize the project page. Select or invoke the Notion app in your chat if needed. See [Notion app setup in ChatGPT](https://help.openai.com/en/articles/12532955-notion-app-and-setup-in-chatgpt). For code work, open the checkout in Codex; ChatGPT access to local files and Git varies by environment.
+- **Other agents:** Give the agent access to the checkout and ask it to read `AGENTS.md`. If it cannot discover skills automatically, point it to `.agents/skills/notion/SKILL.md` and `.agents/skills/export/SKILL.md`. Use its built-in Notion connector if available.
+
+Verify the connection in the actual session: ask the agent to read the [project home](https://app.notion.com/p/42d6309905da813aa0a7e67e5c1fae61) and identify its current open questions. For updates, confirm that the connected account has edit permission; do not assume reading implies writing. If the page is missing, check the selected workspace, page sharing, and account permissions.
+
+### Fallback: configure Notion MCP manually
+
+Use this only if the built-in connector is unavailable or insufficient. A connector may itself use MCP behind the scenes; the distinction here is built-in setup versus manual configuration. In Claude Code, run:
+
+```sh
+claude mcp add --transport http notion https://mcp.notion.com/mcp
+```
+
+Open Claude Code, run `/mcp`, choose Notion, and complete the browser sign-in and authorization. Then run `claude mcp list` in a terminal to check status and verify the project home from the session. This default configuration is local to the project and user; each teammate authenticates separately. See [Claude Code MCP setup](https://code.claude.com/docs/en/mcp) and [Notion MCP help](https://www.notion.com/help/notion-mcp) for other clients and current troubleshooting. For another agent, add `https://mcp.notion.com/mcp` as a remote HTTP MCP server using that client's configuration and complete its sign-in flow, if supported. Never put access tokens or credentials in this public repository.
+
+If neither route works, ask a connected teammate for a local context export. Check its timestamp, revision, and omissions; it is a snapshot, not a live connection.
 
 ## 3. Start work
 

@@ -1,45 +1,23 @@
 #!/usr/bin/env python3
 """
-Final compound vane design with REAL PORT AREAS and the shared transfer hole.
+Compound vane physics with REAL PORT AREAS and the shared transfer hole (library).
+Supply is in supply.py; the fast sweep is compound_fast.py; old 200 psig regulator sweep
+is in legacy/compound_ported.py.
 
-Geometry (from compound_vane.py best design):
-  HP 22 cc/rev: housing 40 mm bore x 30 mm, offset 3.0 mm, inlet close 70% (port 30-90 deg)
-  LP 59 cc/rev: housing 56 mm bore x 42 mm, offset 4.2 mm, inlet close 50% (port 30-67.5 deg)
-  Both on one shaft, 4:1 spur stage (96%) to the Baldor 2 hp.
-  Middle plate: HP exhaust kidney (210-320 deg, HP frame) -> through-hole -> LP inlet
-  kidney. The LP housing is clocked 200 deg so its inlet (230-267.5 deg in the HP frame)
-  sits inside the HP exhaust arc. Interstage volume is negligible.
-
-Port areas: a kidney in an end plate can only use the crescent between rotor and housing
-at those angles, minus ~30% for land around vane slots. Computed from the geometry:
-  HP inlet kidney  (30-90 deg)   18.5 mm2 per face
-  LP inlet kidney  (30-67.5 deg) 14.7 mm2 per face   <- sets the transfer-hole size
-  HP exhaust kidney (210-320)    77.6 mm2,  LP exhaust 152 mm2 (not restrictive)
-  (for scale: the hose + QD equivalent orifice is 20.3 mm2)
-Each port is a steady orifice, Cd 0.7 (GUESS). Real cell filling at ~1,100 cell
-passes per second is worse than steady flow, so treat this as optimistic.
-
-Cases
-  ideal     : no port losses (what compound_vane.py assumed)
-  one-face  : HP inlet 18.5 mm2, transfer 14.7 mm2 (kidneys on one face only)
-  two-face  : HP inlet 37 mm2 (kidneys in both HP end faces), transfer 29.4 mm2
-              (LP inlet kidney on the middle plate plus a matching kidney fed through
-              the LP housing wall or outer plate)
-
-Solver, each time step: for a trial air flow m, walk the chain
-  hose (tank -> regulator) -> HP inlet port -> HP cells (exhaust back pressure P1)
-  -> transfer hole (P1 -> P2) -> LP cells -> atmosphere
-and bisect on m until the HP cells pass exactly m. Shaft speed comes from the torque
-balance with the generator (fixed-point, warm-started).
+Geometry (baseline, scale all dimensions by size^(1/3)):
+  HP 22 cc/rev: housing 40 mm bore, inlet close 70% (port 30-90 deg)
+  LP 59 cc/rev: housing 56 mm bore, inlet close 50% (port 30-67.5 deg)
+  Both on one shaft, spur gear (96%/stage) to the Baldor 2 hp.
+  Middle plate: HP exhaust kidney (210-320 deg) -> through-hole -> LP inlet kidney; LP
+  housing clocked 200 deg so its inlet sits inside the HP exhaust arc.
+Ports: kidney area = 0.7 x crescent area between the port angles, steady orifice Cd 0.7.
+chain(): for a trial air flow, walk HP inlet port -> HP cells -> transfer hole -> LP cells
+and bisect on flow until the HP cells pass it.
 """
-import math, os, itertools, sys
-from multiprocessing import Pool
+import math
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import vane_motor as vm
-from optimize_run import orifice, R, K, PSI
+from supply import orifice, R, K, PSI
 
 PA, CV, CP = vm.PA, vm.CV, vm.CP
 CDP = 0.7
@@ -77,7 +55,6 @@ def setup(ecc):
 
 CASES = ("ideal", "one-face", "two-face")
 G_DEFAULT = 4.0
-DT = 0.2
 
 
 def down_p(p_up, T, m, area):
@@ -165,56 +142,6 @@ def gen_speed(W, G, RL):
     return max(0.0, (tq_g - vm.TDRAG) * (RL + vm.RW) / vm.KT ** 2)
 
 
-def run(args, record=False):
-    case, ecc, preg, G, RL = args
-    geo = setup(ecc)
-    Preg = preg * PSI + PA
-    m_t = vm.P0 * vm.V_TANK / (R * vm.T_AMB); m0 = m_t; T = vm.T_AMB
-    n = int(round(vm.DUR / DT))
-    P = np.zeros(n)
-    rec = {k: np.zeros(n) for k in ("pt", "psup", "ph", "p1", "p2", "rpm", "Tmid")} if record else None
-    w = 8000 * math.pi / 30; Tmid = T - 50
-    Imax = rg = tip = 0.0
-    for i in range(n):
-        pt = m_t * R * T / vm.V_TANK
-        for _ in range(6 if i == 0 else 3):
-            # supply pressure after hose + regulator: hose flow must equal engine flow
-            lo, hi = PA, pt
-            for _ in range(22):
-                ps = 0.5 * (lo + hi)
-                c = chain(ps, T, w, case, Tmid, geo)
-                need = c[0] if c else 0.0
-                if orifice(pt, T, ps, vm.A_SUP, vm.CD) > need:
-                    lo = ps
-                else:
-                    hi = ps
-            ps = min(0.5 * (lo + hi), Preg)
-            c = chain(ps, T, w, case, Tmid, geo)
-            if c is None:
-                break
-            md, ph, p1, p2, W, Tmid = c
-            wg = gen_speed(W, G, RL)
-            w = 0.5 * w + 0.5 * max(wg * G, 1.0)
-        wg = w / G
-        md = min(md, m_t / DT)
-        I = vm.KT * wg / (RL + vm.RW)
-        P[i] = I * I * RL
-        Imax = max(Imax, I); rg = max(rg, wg * 30 / math.pi); tip = max(tip, w * geo["gl"]["tip_r"])
-        if record:
-            for k, v in (("pt", pt), ("psup", ps), ("ph", ph), ("p1", p1), ("p2", p2)):
-                rec[k][i] = (v - PA) / PSI
-            rec["rpm"][i] = w * 30 / math.pi; rec["Tmid"][i] = Tmid - 273.15
-        U = m_t * CV * T - md * CP * T * DT + vm.HA * (vm.T_AMB - T) * DT
-        m_t -= md * DT; T = U / (m_t * CV)
-    win = int(round(1 / DT))
-    roll = np.convolve(P, np.ones(win) / win, "valid")
-    out = dict(args=args, avg=P.mean(), E=P.sum() * DT, peak=roll.max(), peak_t=roll.argmax() * DT,
-               Imax=Imax, rg=rg, tip=tip, ok=Imax <= vm.IMAX and rg <= vm.RPM_MAX and tip <= 50)
-    if record:
-        rec["t"] = np.arange(n) * DT; rec["P"] = P; out["rec"] = rec
-    return out
-
-
 def steady_curve(case, p_sup_psig, rpms, ecc=0.15, T=vm.T_AMB, G=G_DEFAULT):
     geo = setup(ecc)
     """shaft torque/power and best-case electrical power vs motor rpm at a fixed supply pressure"""
@@ -241,125 +168,3 @@ def steady_curve(case, p_sup_psig, rpms, ecc=0.15, T=vm.T_AMB, G=G_DEFAULT):
         pe.append(max(0.0, V * I)); rl.append(V / I if I > 0 else np.nan)
         scfm.append(m / vm.RHO_STD * 60 / 0.0283168)
     return map(np.array, (tq, pw, pe, rl, scfm))
-
-
-ECCS = [0.15, 0.20, 0.25, 0.30]
-NAMES = {"ideal": "no port losses", "one-face": "kidneys on one face (as drawn)", "two-face": "kidneys on both faces"}
-
-
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    pregs = [60, 80, 100, 125, 150, 200]
-    Gs = [2.0, 3.0, 4.0]
-    RLs = [16, 20, 24, 30]
-    grid = [("ideal", 0.15, p, G, RL) for p in pregs for G in [3.0, 4.0, 5.0] for RL in RLs]
-    grid += [(c, e, p, G, RL) for c in ("one-face", "two-face") for e in ECCS for p in pregs for G in Gs for RL in RLs]
-    with Pool(4) as pool:
-        res = pool.map(run, grid, chunksize=2)
-    ok = [r for r in res if r["ok"]]
-    print("Port areas (mm2, one face):")
-    for e in ECCS:
-        g = setup(e)
-        print(f"  offset {e:.2f} Rh: HP e={g['gh']['e']*1e3:.1f} mm L={g['gh']['L']*1e3:.1f} mm inlet {g['ports']['one-face'][0]*1e6:5.1f} | "
-              f"LP e={g['gl']['e']*1e3:.1f} mm L={g['gl']['L']*1e3:.1f} mm transfer {g['ports']['one-face'][1]*1e6:5.1f} | "
-              f"vane stroke HP {2*g['gh']['e']*1e3:.1f} / LP {2*g['gl']['e']*1e3:.1f} mm")
-    print("\nBest per case and offset (pressure, gear, load re-optimized):")
-    print(f"{'case':<9} {'offset':>6} | {'avg W':>6} {'Preg':>5} {'G':>3} {'R_L':>4} {'its peak':>8} | {'peak W':>6} {'Preg':>5} {'G':>3} {'R_L':>4} {'its avg':>7}")
-    table = {}
-    for case in CASES:
-        for e in (ECCS if case != "ideal" else [0.15]):
-            c = [r for r in ok if r["args"][0] == case and r["args"][1] == e]
-            if not c:
-                print(f"{case:<9} {e:6.2f} | none within limits"); continue
-            ba = max(c, key=lambda r: r["avg"]); bp = max(c, key=lambda r: r["peak"])
-            table[(case, e)] = (ba, bp)
-            print(f"{case:<9} {e:6.2f} | {ba['avg']:6.0f} {ba['args'][2]:5.0f} {ba['args'][3]:3.0f} {ba['args'][4]:4.0f} {ba['peak']:8.0f} | "
-                  f"{bp['peak']:6.0f} {bp['args'][2]:5.0f} {bp['args'][3]:3.0f} {bp['args'][4]:4.0f} {bp['avg']:7.0f}")
-    bestoff = {}
-    for case in ("one-face", "two-face"):
-        e = max((k[1] for k in table if k[0] == case), key=lambda e: table[(case, e)][0]["avg"])
-        bestoff[case] = e
-        print(f"\nRegulator sweep, {case}, offset {e}:")
-        print(f"{'Preg':>5} | {'best avg W':>10} {'G':>3} {'R_L':>4} | {'best peak W':>11} {'G':>3} {'R_L':>4}")
-        for p in pregs:
-            c = [r for r in ok if r["args"][:2] == (case, e) and r["args"][2] == p]
-            if c:
-                ba = max(c, key=lambda r: r["avg"]); bp = max(c, key=lambda r: r["peak"])
-                print(f"{p:5.0f} | {ba['avg']:10.0f} {ba['args'][3]:3.0f} {ba['args'][4]:4.0f} | {bp['peak']:11.0f} {bp['args'][3]:3.0f} {bp['args'][4]:4.0f}")
-
-    # ---- figure 1 ----
-    fig, ax = plt.subplots(2, 2, figsize=(15, 10))
-    sty = {("ideal", 0.15): ("C7", ":")}
-    for i, e in enumerate(ECCS):
-        sty[("one-face", e)] = (f"C{i}", "-"); sty[("two-face", e)] = (f"C{i}", "--")
-    for key, (col, ls) in sty.items():
-        case, e = key
-        ps, av, pk = [], [], []
-        for p in pregs:
-            c = [r for r in ok if r["args"][:2] == key and r["args"][2] == p]
-            if c:
-                ps.append(p); av.append(max(r["avg"] for r in c)); pk.append(max(r["peak"] for r in c))
-        lab = NAMES[case] + ("" if case == "ideal" else f", offset {e:.2f}")
-        ax[0, 0].plot(ps, av, marker="o", color=col, ls=ls, lw=1.8, ms=4, label=lab)
-        ax[0, 1].plot(ps, pk, marker="s", color=col, ls=ls, lw=1.8, ms=4, label=lab)
-    ax[0, 0].set(title="Best 30 s average vs regulator output", xlabel="psig (200 = open)", ylabel="W")
-    ax[0, 1].set(title="Best 1 s peak vs regulator output", xlabel="psig (200 = open)", ylabel="W")
-    for a in ax[0]:
-        a.grid(alpha=0.3); a.set_ylim(bottom=0)
-    ax[0, 0].legend(fontsize=7, ncol=2)
-    case = "two-face"
-    best = table[(case, bestoff[case])][0]
-    r = run(best["args"], record=True); rc = r["rec"]
-    a = ax[1, 0]
-    a.plot(rc["t"], rc["P"], "C3-", lw=2.2, label="load power")
-    a.axvspan(r["peak_t"], r["peak_t"] + 1, color="C1", alpha=0.25, label=f"best 1 s: {r['peak']:.0f} W")
-    a.axhline(r["avg"], color="C3", ls=":", label=f"30 s average: {r['avg']:.0f} W")
-    a.set(xlabel="time (s)", ylabel="W", xlim=(0, 30),
-          title=f"Run: {NAMES[case]}, offset {best['args'][1]}, {best['args'][2]} psig, {best['args'][3]:.0f}:1, {best['args'][4]} ohm")
-    a.set_ylim(bottom=0)
-    b = a.twinx()
-    b.plot(rc["t"], rc["pt"], "C0--", lw=1.6, label="tank psig")
-    b.plot(rc["t"], rc["ph"], "C2-.", lw=1.6, label="HP cell psig")
-    b.plot(rc["t"], rc["p2"], "C4:", lw=1.8, label="LP cell psig")
-    b.set_ylabel("psig"); b.set_ylim(bottom=0)
-    h1, l1 = a.get_legend_handles_labels(); h2, l2 = b.get_legend_handles_labels()
-    a.legend(h1 + h2, l1 + l2, fontsize=8, loc="upper right"); a.grid(alpha=0.3)
-    a = ax[1, 1]
-    a.plot(rc["t"], rc["rpm"], "C5-", lw=2, label="motor shaft rpm")
-    a.plot(rc["t"], rc["rpm"] / best["args"][3], "C8--", lw=2, label="generator rpm")
-    a.axhline(3000, color="k", ls=":", lw=1, label="generator limit 3,000 rpm")
-    a.set(xlabel="time (s)", ylabel="rpm", xlim=(0, 30), title="Speeds over the run")
-    a.grid(alpha=0.3); a.legend(fontsize=9); a.set_ylim(bottom=0)
-    fig.suptitle("Compound vane (HP 22 cc -> LP 59 cc, shared transfer hole), 15 gal @ 200 psig, Baldor 2 hp")
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
-    fig.savefig(os.path.join(here, "compound_ported_run.png"), dpi=120)
-
-    # ---- figure 2: power curves at the best offset, two-face ports ----
-    e = bestoff["two-face"]; G = best["args"][3]
-    rpms = np.arange(500, 20001, 250)
-    fig, ax = plt.subplots(1, 3, figsize=(18, 5.6))
-    for p, col in {40: "C0", 60: "C2", 90: "C3", 120: "C1"}.items():
-        tq, pw, pe, rl, sc = steady_curve("two-face", p, rpms, ecc=e, G=G)
-        _, pw1, _, _, _ = steady_curve("one-face", p, rpms, ecc=0.15, G=G)
-        ax[0].plot(rpms, pw, color=col, lw=2, label=f"{p} psig")
-        ax[0].plot(rpms, pw1, color=col, lw=1, ls=":")
-        ax[1].plot(rpms, tq, color=col, lw=2, label=f"{p} psig")
-        ax[2].plot(rpms, pe, color=col, lw=2, label=f"{p} psig")
-        if np.isfinite(pe).any():
-            k = np.nanargmax(pe)
-            ax[2].plot(rpms[k], pe[k], "o", color=col)
-            ax[2].annotate(f"{pe[k]:.0f} W @ {rpms[k]:,} rpm\nR_L~{rl[k]:.0f} ohm, {sc[k]:.0f} SCFM",
-                           (rpms[k], pe[k]), textcoords="offset points", xytext=(6, 4), fontsize=8, color=col)
-    ax[0].set(title=f"Shaft power vs motor rpm (solid: offset {e}, both faces; dotted: as drawn)", xlabel="motor rpm", ylabel="W")
-    ax[1].set(title="Shaft torque vs motor rpm", xlabel="motor rpm", ylabel="N.m")
-    ax[2].set(title=f"Load power through {G:.0f}:1 into Baldor 2 hp", xlabel="motor rpm", ylabel="W")
-    for a in ax:
-        a.axvline(3000 * G, color="k", ls=":", lw=1)
-        a.grid(alpha=0.3); a.legend(); a.set_ylim(bottom=0); a.set_xlim(0, 20000)
-    fig.suptitle("Compound vane power curves at fixed supply pressure (regulator outlet, 21 C air)")
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
-    fig.savefig(os.path.join(here, "compound_power_curve.png"), dpi=120)
-
-
-if __name__ == "__main__":
-    main()

@@ -35,84 +35,9 @@ import matplotlib.pyplot as plt
 import vane_motor as vm
 import compound_ported as cp
 import engine_layouts as el
-from optimize_run import orifice, R, K, PSI
-
-PA = vm.PA
-T0 = 294.26
-N_POLY = 1.2
-V_TANK = 15 * 3.785411784e-3
-A_HOSE = math.pi / 4 * (0.25 * 0.0254) ** 2
-DUR, DT = 30.0, 0.25
-TANK_P0 = 121.0 * PSI + PA          # static tank pressure when the valve opens (event day ~120 psig)
-READINGS = [(4.5, 101), (8.5, 92), (12.5, 86), (16.5, 80), (22.5, 72), (30.5, 61)]   # psig, flowing
-
-
-def p_supply(t):
-    """hose-only test decay (fit to the flowing readings); used only to fit K_HOSE"""
-    return 123.9 * PSI * (1 + 0.00279 * t) ** -6
-
-
-def t_supply(t):
-    return T0 * (p_supply(t) / p_supply(0)) ** ((N_POLY - 1) / N_POLY)
-
-
-def _g(x, Kf):
-    return math.sqrt(max(0.0, 1 - x * x) / (Kf - 2 * math.log(x)))
-
-
-def fit_K():
-    xs = np.linspace(0.005, 0.999, 4000)
-    def mh(P1, T, Kf):
-        xstar = xs[np.argmax([_g(x, Kf) for x in xs])]
-        return A_HOSE * P1 * _g(max(PA / P1, xstar), Kf) / math.sqrt(R * T), xstar
-    Ks = []
-    for t in np.arange(1, 29, 1.0):
-        P = p_supply(t); T = t_supply(t)
-        dPdt = (p_supply(t + 0.01) - p_supply(t - 0.01)) / 0.02
-        m_meas = -V_TANK / (N_POLY * R * T) * dPdt
-        lo, hi = 1.0, 2000.0
-        for _ in range(60):
-            Kf = math.sqrt(lo * hi)
-            if mh(P, T, Kf)[0] > m_meas:
-                lo = Kf
-            else:
-                hi = Kf
-        Ks.append(Kf)
-    Kf = float(np.median(Ks))
-    xstar = mh(p_supply(0), T0, Kf)[1]
-    return Kf, xstar
-
-
-K_HOSE, X_STAR = fit_K()
-
-
-def hose(P1, T, P2):
-    x = max(P2 / P1, X_STAR) if P1 > 0 else 1.0
-    if x >= 1:
-        return 0.0
-    return A_HOSE * P1 * _g(x, K_HOSE) / math.sqrt(R * T)
-
-
-class Tank:
-    """15 gal tank, polytropic blowdown from P0 (n = N_POLY), drained by the hose flow"""
-    def __init__(self, P0=TANK_P0):
-        self.P0 = P0; self.m0 = P0 * V_TANK / (R * T0); self.m = self.m0
-
-    def state(self):
-        P = self.P0 * (self.m / self.m0) ** N_POLY
-        return P, T0 * (P / self.P0) ** ((N_POLY - 1) / N_POLY)
-
-    def drain(self, mdot, dt):
-        self.m = max(self.m - mdot * dt, 1e-9)
-
-
-def hose_only(P0=p_supply(0), dt=0.05, dur=31.0):
-    """tank blowdown with the hose open to air: (t, psig) for checking against READINGS"""
-    tk = Tank(P0); out = []
-    for i in range(int(dur / dt)):
-        P, T = tk.state(); out.append((i * dt, (P - PA) / PSI))
-        tk.drain(hose(P, T, PA), dt)
-    return out
+from supply import (orifice, R, K, PSI, PA, T0, N_POLY, V_TANK, A_HOSE, DUR, DT, TANK_P0, READINGS,
+                    p_supply, t_supply, _g, fit_K, K_HOSE, X_STAR, hose, Tank, hose_only)
+import compound_fast as cf
 
 
 # ---------------- engine demand models ----------------
@@ -243,15 +168,37 @@ def main():
         pm = min(ho, key=lambda s: abs(s[0] - t))[1]
         print(f"  t={t:4.1f}s model {pm:5.1f} psig, reading {p} psig ({pm - p:+.1f})")
     print(f"Run start: tank {(TANK_P0-PA)/PSI:.0f} psig static, engine attached, tank drains at the engine's flow")
-    jobs = []
-    jobs += [("piston", k, c, G, RL, sc) for k in ("single", "double") for c in (1.0, 0.7, 0.5, 0.4)
-             for G in (0.5, 1.0, 1.5, 2.0, 3.0) for RL in (12, 20, 30) for sc in (0.25, 0.5, 1.0)]
-    jobs += [("vane", d * 1e-6, e, c, f, G, RL) for d in (10, 20, 40, 80) for e in (0.15, 0.2, 0.25, 0.3) for c in (0.6, 0.5, 0.4)
-             for f in (1, 2) for G in (2.0, 3.0, 4.0, 6.0) for RL in (16, 20, 30)]
-    jobs += [("compound", s, e, f, G, RL) for s in (0.25, 0.5, 1.0) for e in (0.15, 0.2, 0.25, 0.3) for f in (1, 2)
-             for G in (2.0, 3.0, 4.0) for RL in (16, 20, 30)]
+    # Pruned grids (2026-12-05). Dropped, with the evidence from the full sweeps:
+    #   faces=1 ports   : always 5-15% worse than ports on both faces
+    #   offset < 0.30   : power rises monotonically with offset up to 0.35 (0.15 -> 0.35 = +14%)
+    #   vane 10/40/80 cc, compound x0.25 / x1.25 : 5-30% below the 20 cc / x0.5-1.0 optimum
+    #   piston cutoff 1.0/0.7, size x0.25/0.5   : 12-35% worse; G != 1 always worse for the piston
+    #   gear and load kept only around the optimum (curve is flat there: +-2%)
+    # Use --full for the old wide grids.
+    full = "--full" in sys.argv
+    if full:
+        PIST = dict(kind=("single", "double"), cut=(1.0, 0.7, 0.5, 0.4, 0.3), G=(0.5, 1.0, 1.5, 2.0), RL=(12, 16, 20, 24, 30), sc=(0.25, 0.5, 1.0, 1.5))
+        VANE = dict(d=(10, 20, 40, 80), e=(0.15, 0.2, 0.25, 0.3, 0.35), c=(0.6, 0.5, 0.4), f=(1, 2), G=(2.0, 4.0, 6.0, 8.0), RL=(16, 20, 30, 40))
+        CGRID = cf.GRID_FULL
+    else:
+        PIST = dict(kind=("single", "double"), cut=(0.5, 0.4, 0.3), G=(1.0,), RL=(12, 16, 20, 24), sc=(1.0, 1.5))
+        VANE = dict(d=(15, 20, 30), e=(0.15, 0.30, 0.35), c=(0.6, 0.5, 0.4), f=(2,), G=(5.0, 6.0, 8.0), RL=(20, 30, 40))
+        CGRID = cf.GRID
+    jobs = [("piston", k, c, G, RL, sc) for k in PIST["kind"] for c in PIST["cut"] for G in PIST["G"]
+            for RL in PIST["RL"] for sc in PIST["sc"]]
+    jobs += [("vane", d * 1e-6, e, c, f, G, RL) for d in VANE["d"] for e in VANE["e"] for c in VANE["c"]
+             for f in VANE["f"] for G in VANE["G"] for RL in VANE["RL"]]
+    import time
+    t0 = time.time()
     with Pool(min(16, os.cpu_count() or 4)) as pool:
-        res = pool.map(job, jobs, chunksize=2)
+        res = pool.map(job, jobs, chunksize=4)
+    t1 = time.time()
+    D = cf.build(CGRID, (vm.GAP,)); rc = cf.simulate(D)
+    for j in range(len(D["G"])):
+        res.append(dict(avg=rc["avg"][j], E=rc["E"][j], peak=rc["peak"][j], Imax=rc["Imax"][j], rg=rc["rg"][j], tip=rc["tip"][j],
+                        ok=bool(rc["ok"][j]), args=("compound", D["size"][j], D["ecc"][j], int(D["faces"][j]), D["G"][j], D["RL"][j]),
+                        info=cf.info(D, j)))
+    print(f"\n{len(jobs)} piston/vane runs in {t1-t0:.1f} s, {len(D['G'])} compound runs in {time.time()-t1:.1f} s")
     ok = [r for r in res if r["ok"]]
     import pickle
     pickle.dump(res, open(os.path.join(here, "real_supply_results.pkl"), "wb"))
@@ -277,18 +224,18 @@ def main():
         best[kind] = ba
         print(f"\n== {kind}: best average\n   {show(ba)}\n   best peak\n   {show(bp)}")
     print("\nCompound, best average by offset and ports:")
-    for f in (1, 2):
-        for e in (0.15, 0.2, 0.25, 0.3):
+    for f in CGRID["faces"]:
+        for e in CGRID["ecc"]:
             c = [r for r in ok if r["args"][0] == "compound" and r["args"][2] == e and r["args"][3] == f]
             if c:
                 print("  " + show(max(c, key=lambda r: r["avg"])))
     print("\nSingle vane, best average by offset (two-face ports):")
-    for e in (0.15, 0.2, 0.25, 0.3):
+    for e in VANE["e"]:
         c = [r for r in ok if r["args"][0] == "vane" and r["args"][2] == e and r["args"][4] == 2]
         if c:
             print("  " + show(max(c, key=lambda r: r["avg"])))
     print("\nPiston, best average by cutoff:")
-    for co in (1.0, 0.7, 0.5, 0.4):
+    for co in PIST["cut"]:
         c = [r for r in ok if r["args"][0] == "piston" and r["args"][2] == co]
         print("  " + show(max(c, key=lambda r: r["avg"])))
 
@@ -302,7 +249,15 @@ def main():
     for kind, r in best.items():
         a = r["args"]
         if kind == "compound":
-            d, tr, _ = make_compound(*a[1:4]); G, RL = a[4], a[5]
+            Dc = cf.build(dict(size=(a[1],), ecc=(a[2],), faces=(a[3],), G=(a[4],), RL=(a[5],)), (vm.GAP,))
+            o = cf.simulate(Dc, record=True)
+            rc = {k: o["rec"][k][:, 0] for k in ("ps", "pe", "m")}
+            rc["t"] = np.arange(len(rc["pe"])) * DT; rc["P"] = o["P"][:, 0]; recs[kind] = rc
+            ax[0].plot(rc["t"], rc["ps"], color=cols[kind], ls=":", lw=1.8, label=f"tank, {kind}")
+            ax[0].plot(rc["t"], rc["pe"], color=cols[kind], ls="--", lw=1.8, label=f"engine inlet, {kind}")
+            ax[1].plot(rc["t"], rc["P"], color=cols[kind], lw=2, label=f"{kind}: avg {r['avg']:.0f} W, peak {r['peak']:.0f} W")
+            ax[2].plot(rc["t"], rc["m"] * 1e3, color=cols[kind], lw=2, label=kind)
+            continue
         elif kind == "vane":
             d, tr, _ = make_single_vane(*a[1:5]); G, RL = a[5], a[6]
         else:

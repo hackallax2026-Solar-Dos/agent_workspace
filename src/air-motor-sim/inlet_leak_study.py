@@ -17,7 +17,7 @@ Run from this folder: python3 inlet_leak_study.py
 """
 import math
 import real_supply as rs, vane_motor as vm, compound_ported as cp, engine_layouts as el
-from optimize_run import orifice, R, PSI
+from supply import orifice, R, PSI
 
 PA = rs.PA
 

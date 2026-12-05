@@ -6,7 +6,30 @@ should be replaced with a measurement when one is available. All scripts are in
 
 ---
 
-## Rerun with the tank model (2026-12-05 23:00 UTC) — CURRENT BEST ESTIMATE
+## Fast sweeps on the tank-model supply, script reorganisation (2026-12-05 23:07 UTC) — CURRENT
+
+Recorded by Claude for Advait. Simulation only. Same supply physics as the tank-model rerun below
+(4a2d6e6), now in one module, `supply.py`, which every current script imports. `compound_fast.py`
+solves the compound vane vectorised, one tank per design, with the vane-retention check and leak gaps
+0.03 / 0.015 / 0.0075 mm; `offset_leak_sweep.py` now runs on it (360 designs in about 6 s). The old
+200 psig drivers moved to `src/air-motor-sim/legacy/`. It reproduces the tank-model rerun exactly
+(piston 267/360 W; compound ×0.75, offset 0.15, 5:1, 20 Ω 149/230 W). Outputs: `results/compound_fast.*`,
+`results/real_supply.*`, `results/offset_leak_sweep.*`, `results/inlet_leak_study.txt`.
+
+| Design (leak gap 0.03 mm) | Key settings | Average | Peak |
+|---|---|---|---|
+| **Piston 150 cc (best)** | 40% cutoff, 1:1, 12 Ω | **267 W** | **360 W** |
+| Piston 225 cc | 30% cutoff | 269 W | 368 W |
+| Compound vane 16/44 cc, offset 0.15 (buildable) | ×0.75, both-face ports, 5:1, 16 Ω | 152 W | 233 W |
+| Compound vane, offset 0.30 (not buildable) | | 173 W | |
+| Single vane, offset 0.15 / 0.35 | | 145 / 162 W | |
+
+- Buildable compound vs leak gap: 152 W at 0.03 mm, 223 W at 0.015 mm, 265 W at 0.0075 mm.
+- **Recommendation unchanged (proposed): build the piston**, about 267 W average / 360 W peak.
+
+---
+
+## Rerun with the tank model (2026-12-05 23:00 UTC) — superseded by the fast-sweep section above (same physics)
 
 Recorded by Claude for Advait. Simulation only. `real_supply.py` now fits the hose to the flowing gauge
 readings and runs a 15 gal tank mass balance from 121 psig static, drained by the engine's own flow
@@ -552,22 +575,23 @@ from friction or the housing. Real air will be about 20–40 °C warmer.
 ---
 
 ## 6. Scripts
+
+Current scripts (measured supply, tank mass balance), in `src/air-motor-sim/`. Results go to `results/`.
+
 | Script | What it does |
 |---|---|
-| `optimize_run.py` | Shared orifice-flow function and constants. Grid search on regulator pressure × engine equivalent orifice, with the hose restriction, n = 1.2 tank, 50% engine, 80% generator. Plots and a Pareto frontier CSV. |
-| `tank_blowdown.py` | The first generic blowdown script: lists of tank and regulator pressures, overlaid plots, energy table and CSV. Configurable NPT size, volume, temperature and load orifice. |
-| `sweep_80scfm.py` | Pressure, flow and power vs time for the 80 SCFM sliding-pressure setup. CSV at 0.1 s. |
-| `thermal_run.py` | Tank energy balance with wall heat. Compares isothermal, n = 1.2, adiabatic, and adiabatic + wall. Contains `work_per_kg()` with cutoff. |
-| `cutoff_run.py` | Best average and peak vs cutoff (100% to 25%) using the thermal model. |
-| `engine_layouts.py` | Piston cycle model (clearance, rod area), Baldor torque balance, 2 × single vs 1 × double at 150 cc, cutoff sweep, torque-ripple curves. |
-| `piston_regulated.py` | The same pistons with a regulator cap and gear option. |
-| `vane_motor.py` | Vane geometry, leakage, gear losses, tip Mach and wear limits. Sweeps size × close × regulator × gear × load. `--tip-limit 25` applies the wear-safe limit. Contains `gear_eta()`. |
-| `compound_vane.py` | HP→LP compound vane on one shaft, geared to one Baldor 2 hp. Records tank, interstage and exhaust temperatures. |
-| `compound_ported.py` | Compound vane with real port areas and the shared middle-plate through-hole (one-face vs two-face kidneys). Its own sweep uses the superseded 200 psig supply; see `offset_leak_sweep.py` and `real_supply.py` for the measured supply. |
-| `real_supply.py` | Reruns piston, single vane and compound vane designs on the measured supply: hose fitted to the flowing gauge readings, 15 gal tank mass balance from 121 psig, fixed open regulator. |
-| `inlet_leak_study.py` | Explains inlet pressure and J/g differences between engines on the measured supply; piston inlet-valve area and vane leak-gap sensitivity. |
-| `compound_split.py` | HP and LP each direct to their own Baldor, scored on total power. |
-| `offset_leak_sweep.py` | Through-hole compound vane on the measured supply: offset × leak gap × size × gear/load, with a vane-retention buildability check. |
-| `supply_check.py` | Compares `real_supply.py`'s imposed decay with a least-squares refit and a tank mass balance (validated against the hose-only readings). |
+| `supply.py` | The only supply source: hose fitted to the flowing gauge readings (123.9 psia fit), 15 gal tank mass balance from 121 psig, hose-only check, gauge readings. |
+| `real_supply.py` | Piston, single vane and compound sweep (pruned grids; `--full` for the old wide grids). Compound runs via `compound_fast`. Writes `results/real_supply.png/.txt`. |
+| `compound_fast.py` | Vectorised compound vane solver, one tank per design, vane-retention check, leak gaps 0.03/0.015/0.0075 mm. Writes `results/compound_fast.png/.txt`. |
+| `offset_leak_sweep.py` | Through-hole compound: offset × leak gap × size × gear/load with the buildability check (360 designs ~6 s). |
+| `inlet_leak_study.py` | Inlet pressure and J/g differences between engines; piston inlet-valve area and vane leak-gap sensitivity. |
+| `supply_check.py` | Compares the old imposed decay with the refit and tank mass balance (validated against the hose-only readings). |
+| `vane_motor.py`, `engine_layouts.py`, `compound_ported.py` | Physics libraries only (vane geometry and leakage, piston cycle, compound port chain). |
+
+Legacy scripts (old guessed supply: 200 psig, 0.20" orifice, regulator sweeps) and their plots are in
+`src/air-motor-sim/legacy/` (see its README). They produced the superseded results in sections 2 to 4 and
+still run from inside that folder: `optimize_run.py`, `tank_blowdown.py`, `sweep_80scfm.py`, `thermal_run.py`,
+`cutoff_run.py`, `piston_regulated.py`, `compound_vane.py`, `compound_split.py`, and the old full versions of
+`vane_motor.py`, `engine_layouts.py` and `compound_ported.py`.
 
 The top of each script lists its guesses. Change them there.

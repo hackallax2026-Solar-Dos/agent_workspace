@@ -28,7 +28,7 @@ from multiprocessing import Pool
 import numpy as np
 import real_supply as rs
 import vane_motor as vm
-from optimize_run import PSI
+from supply import PSI
 
 PA = rs.PA
 READINGS = [(4.5, 101), (8.5, 92), (12.5, 86), (16.5, 80), (22.5, 72), (30.5, 61)]

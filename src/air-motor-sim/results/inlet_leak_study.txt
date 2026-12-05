@@ -1,4 +1,4 @@
-﻿== 1-2. Inlet conditions, best designs, and piston with inlet valve loss
+== 1-2. Inlet conditions, best designs, and piston with inlet valve loss
 piston 150cc 40% no valve loss, 1:1 20R      avg  261 W pk  356 | inlet psig 52.0/45.7/40.4 | flow g/s  7.6-> 4.8 | air  183 g | 42.8 J/g
 piston 150cc 40% valve 60mm2 1:1 16R         avg  265 W pk  360 | inlet psig 57.3/50.3/44.4 | flow g/s  7.4-> 4.7 | air  178 g | 44.7 J/g | inside psig 57/50/44
 piston 150cc 40% valve 60mm2 1:1 20R         avg  261 W pk  355 | inlet psig 52.3/46.0/40.6 | flow g/s  7.6-> 4.8 | air  183 g | 42.8 J/g | inside psig 52/46/40
@@ -17,4 +17,3 @@ compound: flow 7.84 g/s, HP leak 3.21 g/s, LP leak 2.44 g/s; HP in 45.6, HP out 
 gap 0.030 mm: compound avg 165 W peak 253 W | single vane avg 155 W peak 235 W
 gap 0.015 mm: compound avg 230 W peak 334 W | single vane avg 210 W peak 301 W
 gap 0.000 mm: compound avg 316 W peak 431 W | single vane avg 291 W peak 387 W
-exit 0, 226 s

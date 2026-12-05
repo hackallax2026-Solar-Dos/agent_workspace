@@ -8,8 +8,8 @@ of the grid, so the optimum may be higher. inlet_leak_study.py showed the leak g
 decides vane vs piston. This sweeps both together and flags geometry that cannot
 hold its vanes.
 
-Model: real_supply.simulate + real_supply.make_compound, unchanged (hose fit,
-compound_ported chain, Baldor 2 hp, limits 3,000 rpm / 10 A / 50 m/s tips).
+Model: compound_fast.simulate (vectorized; same physics as real_supply.simulate + make_compound:
+supply.py tank balance and hose fit, compound_ported chain, Baldor 2 hp, limits 3,000 rpm / 10 A / 50 m/s tips).
 
 Buildability (GUESSES, change here):
   Each vane slides out 2e between the seal line and the far side. At full extension
@@ -26,6 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import vane_motor as vm
 import real_supply as rs
+import compound_fast as cf
 
 RETAIN = 0.40            # GUESS: fraction of vane length kept in the slot at full extension
 HUB = 4.0e-3 + 2.0e-3    # GUESS: 8 mm shaft (S2 stock) radius + 2 mm wall under the slots
@@ -59,9 +60,23 @@ def job(args):
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    grid = [(s, e, g, G, RL) for s in SIZES for e in ECCS for g in GAPS for G, RL in LOADS]
-    with Pool(min(16, os.cpu_count() or 4)) as pool:
-        res = pool.map(job, grid, chunksize=1)
+    # Vectorized solver (compound_fast.py): every size x offset x gap x gear x load at once.
+    # Same physics and tank model as job()/real_supply; checked to 0.1 W against it.
+    import time
+    t0 = time.time()
+    Gs = tuple(sorted({G for G, _ in LOADS})); RLs = tuple(sorted({RL for _, RL in LOADS}))
+    D = cf.build(dict(size=SIZES, ecc=ECCS, faces=(2,), G=Gs, RL=RLs), GAPS)
+    o = cf.simulate(D)
+    res = []
+    for j in range(len(D["G"])):
+        if (D["G"][j], D["RL"][j]) not in LOADS:
+            continue
+        i = cf.info(D, j)
+        res.append(dict(size=D["size"][j], ecc=D["ecc"][j], gap_mm=D["gap"][j] * 1e3, G=D["G"][j], RL=int(D["RL"][j]),
+                        avg=o["avg"][j], peak=o["peak"][j], E_kJ=o["E"][j] / 1e3, rpm_gen=o["rg"][j], Imax=o["Imax"][j],
+                        tip=o["tip"][j], ok=bool(o["ok"][j]), HP_cc=i["HP_cc"], LP_cc=i["LP_cc"], HP_bore=i["HP"][0],
+                        HP_len=i["HP"][1], LP_bore=i["LP"][0], LP_len=i["LP"][1], margin_mm=buildable(D["size"][j], D["ecc"][j])))
+    print(f"{len(res)} designs in {time.time()-t0:.1f} s (vectorized; the per-design solver took ~15 s each)\n")
     os.makedirs(os.path.join(here, "results"), exist_ok=True)
     with open(os.path.join(here, "results", "offset_leak_sweep.csv"), "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(res[0])); w.writeheader(); w.writerows(res)
@@ -109,7 +124,7 @@ def main():
                         bx.append(e); by.append(r["avg"])
             a.plot(xs, ys, color=f"C{i}", ls=":", lw=1.2)
             a.plot(bx, by, color=f"C{i}", marker="o", lw=2, label=f"x{s} ({22*s:.0f}/{59*s:.0f} cc)")
-        a.axhline(273, color="k", ls="--", lw=1, label="piston 150 cc (real_supply)")
+        a.axhline(267, color="k", ls="--", lw=1, label="piston 150 cc, 40% cutoff (real_supply)")
         a.set(title=f"leak gap {g:.4f} mm", xlabel="rotor offset / housing radius", ylabel="30 s average W")
         a.grid(alpha=0.3); a.set_ylim(bottom=0)
     ax[0].legend(fontsize=8, title="solid = vanes fit, dotted = not buildable", title_fontsize=8)

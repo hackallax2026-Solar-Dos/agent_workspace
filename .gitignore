@@ -1,0 +1,8 @@
+exports/*
+!exports/.gitkeep
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store

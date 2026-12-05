@@ -35,4 +35,4 @@ Only switch branches when your existing work is safely preserved. Coordinate if 
 
 ## 4. Share context safely
 
-Ask a connected agent, for example, “Export the context needed to implement the frontend” or “Export all project knowledge.” The export skill saves the package locally in `exports/`, which Git ignores. Check it for sensitive information before sharing. **Do not publish an export to GitHub without explicit user approval.** Never commit credentials, private information, or confidential Notion content.
+Ask a connected agent, for example, “Export the context needed to implement the frontend” or “Export all project knowledge.” The export skill saves the package locally in `exports/`, which Git ignores. Check it for sensitive information before sharing. For an external agent, the export skill can publish a reviewed, public-safe package on an `export/<name>` branch when the user explicitly approves the specific contents. It remains separate from main. **Do not publish an export to GitHub without that approval.** Never commit credentials, private information, or confidential Notion content.

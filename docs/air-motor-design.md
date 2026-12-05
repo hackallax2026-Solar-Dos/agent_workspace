@@ -6,6 +6,60 @@ should be replaced with a measurement when one is available. All scripts are in
 
 ---
 
+## Supply-model check and through-hole offset sweep (2026-12-05 22:30 UTC) — revises the rerun below
+
+Recorded by Claude for Advait. Simulation only. Scripts: `src/air-motor-sim/supply_check.py` and
+`src/air-motor-sim/offset_leak_sweep.py`; output in `results/supply_check.txt`,
+`results/offset_leak_sweep.csv` and `results/offset_leak_sweep.png`.
+
+### Supply model: two issues in `real_supply.py`
+
+1. **The decay curve is pinned to the static reading.** It passes through 121 psig at t = 0 (gauge
+   before the valve opens) and sits 2 to 9 psi above every reading taken while air flowed
+   (+8.9, +8.9, +6.6, +5.1, +2.8, +2.0 psi at 4.5 to 30.5 s). A least-squares fit of the same form to
+   the flowing readings is P = 123.9 psia·(1 + 0.00279 t)⁻⁶ (109 psig at 0 s, rms 0.6 psi). The hose
+   friction fitted to it is higher (K = 133.5), so the hose passes less air.
+2. **The tank follows the hose-only decay even with an engine attached.** The engine passes less air
+   than the open hose, so the real tank drains more slowly. A tank mass balance (15 gal, n = 1.2) with
+   the refitted hose reproduces all six hose-only readings within ±1.1 psi.
+
+| Design | `real_supply` as committed | Refit curve | Refit hose + tank balance from 109 psig | **Tank balance from 121 psig (event day)** |
+|---|---|---|---|---|
+| Piston 150 cc, 40% cutoff, 1:1, 16 Ω | 273 W / 413 W | 216 / 314 | 231 / 315 | **266 W / 360 W** |
+| Compound vane x0.75 (16/44 cc), offset 0.15, gap 0.03 mm, 5:1, 20 Ω | 165 / 280 | 115 / 191 | 122 / 191 | **149 W / 230 W** |
+
+Values are 30 s average / best 1 s peak. Gear and load were not re-optimized per mode.
+
+- **Best current estimate: the event-day column.** It uses the hose fitted to the flowing readings
+  and a tank that starts at the expected ~120 psig and drains at the engine's own flow.
+- The piston's lead grows: the vane is now about 56% of the piston (was about 60%).
+- **Proposed:** replace the imposed curve in `real_supply.py` with the tank balance. Not done here, so
+  the committed `real_supply.py` and its table below are unchanged.
+
+### Through-hole compound vane: offset × leak gap × size
+
+Both-face ports, measured supply as in `real_supply.py` (the committed curve, before the correction
+above, so these are about 25% optimistic in absolute terms). Offsets 0.15 to 0.40, sizes x0.75 to x2.0,
+best of five gear/load pairs.
+
+**Buildability (GUESS):** at full extension each vane keeps 40% of its length in its slot, and the slot
+stops 6 mm from the centre (8 mm shaft plus a 2 mm wall). Under that rule **only offset 0.15 fits** in
+every size; 0.20 is short by 2.6 to 3.6 mm. The 0.30 offset in the rerun below cannot hold its vanes.
+
+| Leak gap | Best buildable (offset 0.15) | Best at any offset | Piston, same supply |
+|---|---|---|---|
+| 0.03 mm (default GUESS) | 165 W (x0.75, 5:1, 20 Ω) | 189 W (offset 0.35) | 273 W |
+| 0.015 mm | 228 W (x1.0, 4:1, 16 Ω) | 245 W | 273 W |
+| 0.0075 mm | 266 W (x1.0, 4:1, 16 Ω) | 279 W | 273 W |
+
+- Offset gains flatten above about 0.30, and offsets above 0.15 are not buildable under the rule above.
+- Leak gap matters far more than offset. Even at a 0.0075 mm gap, which is very hard to machine and hold
+  cold, the buildable vane only ties the piston.
+- x0.75 is the smallest size swept and was best at 0.03 mm, so a smaller motor might do slightly better.
+- **Recommendation (proposed, not accepted): build the piston.**
+
+---
+
 ## Rerun on the measured supply (2026-12-05 21:25 UTC, `real_supply.py`) — SUPERSEDES the ~1 kW results below
 
 Supply: tank starts at 121 psig and follows the video decay (P = 135.7 psia·(1 + 0.00319 t)^-6).
@@ -478,5 +532,7 @@ from friction or the housing. Real air will be about 20–40 °C warmer.
 | `real_supply.py` | Reruns piston, single vane and compound vane designs on the measured supply (121 psig start, fixed regulator, fitted 25 ft hose model). |
 | `inlet_leak_study.py` | Explains inlet pressure and J/g differences between engines on the measured supply; piston inlet-valve area and vane leak-gap sensitivity. |
 | `compound_split.py` | HP and LP each direct to their own Baldor, scored on total power. |
+| `offset_leak_sweep.py` | Through-hole compound vane on the measured supply: offset × leak gap × size × gear/load, with a vane-retention buildability check. |
+| `supply_check.py` | Compares `real_supply.py`'s imposed decay with a least-squares refit and a tank mass balance (validated against the hose-only readings). |
 
 The top of each script lists its guesses. Change them there.

@@ -6,12 +6,68 @@ should be replaced with a measurement when one is available. All scripts are in
 
 ---
 
+## Rerun on the measured supply (2026-12-05 21:25 UTC, `real_supply.py`) — SUPERSEDES the ~1 kW results below
+
+Supply: tank starts at 121 psig and follows the video decay (P = 135.7 psia·(1 + 0.00319 t)^-6).
+Regulator fixed, wide open. Hose 25 ft × 1/4" ID plus fittings, isothermal compressible pipe flow
+with friction fitted to the hose-only test. With an engine attached, about 55 psig reaches the
+engine at the start and about 40 psig at 30 s; flow falls from 9 to 5 g/s. **The hose is the
+bottleneck.** Plot: `src/air-motor-sim/results/real_supply.png` (regenerate by running `real_supply.py`).
+
+| Design | Key settings | Average | Peak |
+|---|---|---|---|
+| **Piston, 150 cc (best)** | 40% cutoff, 1:1 direct, 16–20 Ω | **273 W** | **410 W** |
+| Piston, 225 cc | 30% cutoff | about the same (270–275 W plateau) | |
+| Compound vane 22/59 cc | offset 0.30, ports on both faces, 4:1, 16 Ω | 182 W | 310 W |
+| Single vane 20 cc | offset 0.30–0.35, 50% close, 8:1, 30 Ω | 177 W | 287 W |
+
+- Caveat: piston runs leave out valve losses; vane runs include port losses, so the piston's lead is overstated.
+- The sim now favours the piston; the engine choice is still open (proposed, not accepted).
+- The biggest lever is the supply side (hose length and ID, fittings), if the rules allow.
+
+---
+
+## Why the engine inlets differ, and vane leak-gap sensitivity (2026-12-05 21:31 UTC)
+
+Same measured supply as the rerun above. Script: `src/air-motor-sim/inlet_leak_study.py` (uses real_supply, compound_ported, vane_motor, engine_layouts, optimize_run).
+
+| Engine | Hose-outlet psig at 0 / 15 / 30 s | Flow | Air used | Work per gram | Average |
+|---|---|---|---|---|---|
+| Piston 150 cc | 55 / 46 / 39 | 8.6 → 4.5 g/s | 191 g | 43 J/g | 273 W |
+| Compound vane | 50 / 40 / 32 | 8.8 → 4.9 g/s | 200 g | 27 J/g | 182 W |
+| Single vane | 35 / 28 / 23 | 9.3 → 5.3 g/s | 214 g | 24 J/g | 177 W |
+
+- **Vane leakage causes the gap.** At the start, 3.4 of the 8.8 g/s leaks past the HP stage and 2.6 g/s bypasses the LP stage. Air that leaks does no work, so the vanes get fewer joules per gram.
+- **Piston inlet valve is not the limit.** With an inlet valve area of 60, 40 or 25 mm² the piston gives 268 to 272 W. The hose throttles the flow, not the valve.
+
+Vane leak-gap sensitivity (average power):
+
+| Leak gap | Compound vane | Single vane |
+|---|---|---|
+| 0.03 mm (model default) | 182 W | 177 W |
+| 0.015 mm | 244 W | 228 W |
+| 0 mm (no leakage) | 315 W | 297 W |
+
+- **Recommendation (proposed): build the piston**, unless the vane gaps can be held below about 0.015 mm.
+- Caveat: piston ring blow-by is not modelled, so the piston figure is also somewhat optimistic.
+
+---
+
 ## 0. Current status (2026-12-05)
 
-- **Chosen design (proposed, from simulation only):** compound vane motor, HP 22 cc/rev and LP 59 cc/rev rotors on one shaft, 4:1 single spur stage to the **Baldor 2 hp**, 20 Ω load, regulator about 90 psig. Simulated 1,046 W average and 1.94 kW peak (section 3.9).
+- ~~Chosen design~~ (superseded by the measured-supply rerun above). Earlier choice: compound vane motor, HP 22 cc/rev and LP 59 cc/rev rotors on one shaft, 4:1 single spur stage to the **Baldor 2 hp**, 20 Ω load, regulator about 90 psig. Simulated 1,046 W average and 1.94 kW peak (section 3.9).
 - **Change in progress:** the HP exhaust and LP inlet are being merged into **one through-hole in the middle plate** (LP housing clocked so its inlet kidney sits inside the HP exhaust arc). `compound_ported.py` models this with real port areas.
 - **Pending:** a sweep of rotor offset and regulator pressure for the through-hole layout is still running. Its results are **not** in this document yet; the numbers below were computed before the through-hole change and assume ideal ports, so expect them to drop once port restriction is included.
 - Nothing here has been measured. Every GUESS should be replaced by a test value.
+- **2026-12-05 measurement:** the hose blowdown test (`docs/tests/hose-blowdown-01.md`) measured
+  ~14 g/s (~25 SCFM) with nothing downstream. The 0.20" hose orifice below passes ~50 g/s, so
+  all results here are likely optimistic until the supply restriction is refit (about a 0.13"
+  equivalent orifice) and the studies are rerun.
+- **Correction (2026-12-05 21:00 UTC, confirmed by Advait):** the test tank started at about
+  121 psig, not 200, and that is the starting pressure for the event too. The regulator is fixed,
+  wide open (within 0-5 psi of the tank) and cannot be adjusted. Measured supply is about 13
+  falling to 7 g/s (~0.13" equivalent orifice). The 200 psig charge, 0.20" orifice and regulator
+  sweeps below are superseded; a sim rerun on the measured supply is pending.
 
 ---
 
@@ -419,6 +475,8 @@ from friction or the housing. Real air will be about 20–40 °C warmer.
 | `vane_motor.py` | Vane geometry, leakage, gear losses, tip Mach and wear limits. Sweeps size × close × regulator × gear × load. `--tip-limit 25` applies the wear-safe limit. Contains `gear_eta()`. |
 | `compound_vane.py` | HP→LP compound vane on one shaft, geared to one Baldor 2 hp. Records tank, interstage and exhaust temperatures. |
 | `compound_ported.py` | Compound vane with real port areas and the shared middle-plate through-hole (one-face vs two-face kidneys). Offset/pressure sweep results pending. |
+| `real_supply.py` | Reruns piston, single vane and compound vane designs on the measured supply (121 psig start, fixed regulator, fitted 25 ft hose model). |
+| `inlet_leak_study.py` | Explains inlet pressure and J/g differences between engines on the measured supply; piston inlet-valve area and vane leak-gap sensitivity. |
 | `compound_split.py` | HP and LP each direct to their own Baldor, scored on total power. |
 
 The top of each script lists its guesses. Change them there.

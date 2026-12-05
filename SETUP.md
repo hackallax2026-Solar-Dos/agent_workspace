@@ -23,6 +23,8 @@ If an agent cannot access Notion, ask a connected teammate to produce a local co
 
 ## 3. Start work
 
+Use the copyable new-chat prompt in [USAGE.md](USAGE.md) for each task.
+
 Ask your agent to read the instructions, retrieve relevant Notion context, fetch the latest Git history, and inspect other branches and their relevant diffs before starting. It should create a separate branch for the task using your first name, a type, and a short description. For example, for Parthiv:
 
 ```sh

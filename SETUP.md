@@ -11,7 +11,7 @@ git clone https://github.com/hackallax2026-Solar-Dos/agent_workspace.git
 cd agent_workspace
 ```
 
-Open the folder in your editor or agent. Read [AGENTS.md](AGENTS.md), the canonical agent instructions, and check the Notion project home for current tasks, decisions, and blockers. Confirm that you can see the page; its access is separate from GitHub access.
+Open the folder in your editor or agent. Read [AGENTS.md](AGENTS.md), the canonical agent instructions, and check the Notion project home for current tasks, decisions, and blockers. Follow the [knowledge standard](docs/knowledge-standard.md) to find and document information consistently. Confirm that you can see the page; its access is separate from GitHub access.
 
 ## 2. Connect your agent
 

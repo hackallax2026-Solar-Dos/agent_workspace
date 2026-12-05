@@ -17,6 +17,9 @@ Modes (hose friction K is refitted to each decay curve, as real_supply does):
               15 gal tank (polytropic n = 1.2, same as real_supply) starting at 109 psig,
               drained by the engine's own flow
   tank121   : as tank, but starting at the static 121 psig (the expected event-day start)
+NOTE: written against real_supply.py at commit 2fda11f. real_supply.py now uses the tank
+balance from 121 psig by default, so rerunning this no longer reproduces the "current"
+column; results/supply_check.txt holds the original output.
 The tank mode is first checked with the hose open to air: it should reproduce the readings.
 Run from this folder: python supply_check.py
 """

@@ -6,7 +6,41 @@ should be replaced with a measurement when one is available. All scripts are in
 
 ---
 
-## Supply-model check and through-hole offset sweep (2026-12-05 22:30 UTC) — revises the rerun below
+## Rerun with the tank model (2026-12-05 23:00 UTC) — CURRENT BEST ESTIMATE
+
+Recorded by Claude for Advait. Simulation only. `real_supply.py` now fits the hose to the flowing gauge
+readings and runs a 15 gal tank mass balance from 121 psig static, drained by the engine's own flow
+(see the supply-model check below for why). With the hose open to air the tank model matches all six
+readings within ±1.1 psi. Output: `results/real_supply.txt`, `results/real_supply.png`,
+`results/inlet_leak_study.txt`.
+
+| Design | Key settings | Average | Peak |
+|---|---|---|---|
+| **Piston, 150 cc (best)** | 40% cutoff, 1:1 direct, 12–16 Ω | **267 W** | **360 W** |
+| Compound vane 22/59 cc, offset 0.30 (not buildable) | both-face ports, 4:1, 16 Ω | 165 W | 253 W |
+| Compound vane 22/59 cc, offset 0.15 (buildable) | both-face ports, 4:1, 16 Ω | 145 W | 226 W |
+| Single vane 20 cc, offset 0.30 / 0.15 | 50–60% close, 6:1 | 152 / 137 W | 230 / 206 W |
+
+- 12 Ω is the lowest load in the grid; 16 Ω gives 266 W, so the optimum is flat.
+- Piston cutoff: 100% (75 cc) 168 W, 70% 224 W, 50% 258 W, 40% 267 W.
+- **Inlet valve loss on the piston** (60, 40, 25 mm²): 258 to 265 W, under 3% loss. The hose throttles the flow, not the valve.
+- **Air use:** piston 178–183 g at 43–45 J/g; compound 189 g at 26 J/g; single vane 198 g at 24 J/g.
+- **Leakage at the start:** compound HP stage leaks 3.2 of 7.8 g/s and LP stage 2.4 g/s; single vane leaks 2.3 of 8.2 g/s (28%).
+
+Vane leak-gap sensitivity (offset 0.30 compound and 0.35 single vane, both **not buildable**; average / peak):
+
+| Leak gap | Compound vane | Single vane |
+|---|---|---|
+| 0.03 mm (model default) | 165 / 253 W | 155 / 235 W |
+| 0.015 mm | 230 / 334 W | 210 / 301 W |
+| 0 mm (no leakage) | 316 / 431 W | 291 / 387 W |
+
+- Only a perfectly sealed compound vane beats the piston, and these offsets cannot hold their vanes.
+- **Recommendation (proposed, not accepted): build the piston.** Event-day estimate about 267 W average / 360 W peak.
+
+---
+
+## Supply-model check and through-hole offset sweep (2026-12-05 22:30 UTC) — led to the rerun above
 
 Recorded by Claude for Advait. Simulation only. Scripts: `src/air-motor-sim/supply_check.py` and
 `src/air-motor-sim/offset_leak_sweep.py`; output in `results/supply_check.txt`,
@@ -33,8 +67,9 @@ Values are 30 s average / best 1 s peak. Gear and load were not re-optimized per
 - **Best current estimate: the event-day column.** It uses the hose fitted to the flowing readings
   and a tank that starts at the expected ~120 psig and drains at the engine's own flow.
 - The piston's lead grows: the vane is now about 56% of the piston (was about 60%).
-- **Proposed:** replace the imposed curve in `real_supply.py` with the tank balance. Not done here, so
-  the committed `real_supply.py` and its table below are unchanged.
+- **Done 23:00 UTC:** `real_supply.py` now uses the tank balance (rerun above). `supply_check.py`
+  was written against the earlier `real_supply.py` (commit 2fda11f); `results/supply_check.txt` holds
+  its original output.
 
 ### Through-hole compound vane: offset × leak gap × size
 
@@ -60,7 +95,7 @@ every size; 0.20 is short by 2.6 to 3.6 mm. The 0.30 offset in the rerun below c
 
 ---
 
-## Rerun on the measured supply (2026-12-05 21:25 UTC, `real_supply.py`) — SUPERSEDES the ~1 kW results below
+## Rerun on the measured supply (2026-12-05 21:25 UTC, `real_supply.py`) — superseded by the tank-model rerun at the top; SUPERSEDES the ~1 kW results below
 
 Supply: tank starts at 121 psig and follows the video decay (P = 135.7 psia·(1 + 0.00319 t)^-6).
 Regulator fixed, wide open. Hose 25 ft × 1/4" ID plus fittings, isothermal compressible pipe flow
@@ -81,7 +116,7 @@ bottleneck.** Plot: `src/air-motor-sim/results/real_supply.png` (regenerate by r
 
 ---
 
-## Why the engine inlets differ, and vane leak-gap sensitivity (2026-12-05 21:31 UTC)
+## Why the engine inlets differ, and vane leak-gap sensitivity (2026-12-05 21:31 UTC) — superseded by the tank-model rerun at the top
 
 Same measured supply as the rerun above. Script: `src/air-motor-sim/inlet_leak_study.py` (uses real_supply, compound_ported, vane_motor, engine_layouts, optimize_run).
 
@@ -528,8 +563,8 @@ from friction or the housing. Real air will be about 20–40 °C warmer.
 | `piston_regulated.py` | The same pistons with a regulator cap and gear option. |
 | `vane_motor.py` | Vane geometry, leakage, gear losses, tip Mach and wear limits. Sweeps size × close × regulator × gear × load. `--tip-limit 25` applies the wear-safe limit. Contains `gear_eta()`. |
 | `compound_vane.py` | HP→LP compound vane on one shaft, geared to one Baldor 2 hp. Records tank, interstage and exhaust temperatures. |
-| `compound_ported.py` | Compound vane with real port areas and the shared middle-plate through-hole (one-face vs two-face kidneys). Offset/pressure sweep results pending. |
-| `real_supply.py` | Reruns piston, single vane and compound vane designs on the measured supply (121 psig start, fixed regulator, fitted 25 ft hose model). |
+| `compound_ported.py` | Compound vane with real port areas and the shared middle-plate through-hole (one-face vs two-face kidneys). Its own sweep uses the superseded 200 psig supply; see `offset_leak_sweep.py` and `real_supply.py` for the measured supply. |
+| `real_supply.py` | Reruns piston, single vane and compound vane designs on the measured supply: hose fitted to the flowing gauge readings, 15 gal tank mass balance from 121 psig, fixed open regulator. |
 | `inlet_leak_study.py` | Explains inlet pressure and J/g differences between engines on the measured supply; piston inlet-valve area and vane leak-gap sensitivity. |
 | `compound_split.py` | HP and LP each direct to their own Baldor, scored on total power. |
 | `offset_leak_sweep.py` | Through-hole compound vane on the measured supply: offset × leak gap × size × gear/load, with a vane-retention buildability check. |

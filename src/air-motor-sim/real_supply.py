@@ -2,18 +2,22 @@
 """
 Designs re-run on the MEASURED air supply (hose-only test video IMG_6460.MOV).
 
-Supply input (imposed, per Advait: "starting at what is shown and following that trend"):
+Supply (revised 2026-12-05 22:45 UTC; see supply_check.py for the comparison):
   Gauge readings from the video (long thin needle end = pointer; regulated gauge reads
   ~120 = setpoint before the valve opens, which confirms it). Tank and regulated gauges
   stay within ~5 psi of each other, so the regulator was wide open.
-  Fit, t = seconds after valve opens:  P_abs = 135.7 psia * (1 + 0.00319 t)^-6
-     -> 121 psig at 0 s, 98 at 10 s, 79 at 20 s, 64 at 30 s (rms error ~6 psi)
-  Air temperature follows the tank: T = 294 K * (P/P0)^((n-1)/n), n = 1.2 (GUESS)
-  This pressure is applied at the hose inlet. Regulator: wide open, no sweep.
+  Hose-only decay, least-squares fit to the readings taken while air flowed (4.5-30.5 s):
+     P_abs = 123.9 psia * (1 + 0.00279 t)^-6   (rms 0.6 psi)
+  This curve is used ONLY to fit the hose friction K below. The earlier fit pinned to the
+  static 121 psig reading ran 2-9 psi above every flowing reading.
+  Tank during a run: mass balance on a 15 gal tank, polytropic n = 1.2 (GUESS), starting at
+  TANK_P0 = 121 psig static (expected event-day start), drained by the engine's own flow.
+  With the hose open to air this reproduces the six readings within ~1.1 psi.
+  The tank pressure is applied at the hose inlet. Regulator: wide open, no sweep.
 Hose: 25 ft x 1/4" ID plus quick-disconnects/fittings, isothermal compressible pipe flow
   m = A P1 sqrt((1 - x^2) / (R T (K - 2 ln x))),  x = P2/P1, choked below x*
   K (friction fL/D + fittings) is fitted so that the hose alone, open to atmosphere,
-  passes the mass flow implied by the measured tank decay (V/(nRT) dP/dt).
+  passes the mass flow implied by the fitted tank decay (V/(nRT) dP/dt).
   With an engine on the end the hose outlet sits above atmosphere and flow drops.
 Engines (same models as before, now fed by the hose):
   compound vane  : compound_ported.py chain (HP inlet kidney + shared transfer hole),
@@ -39,10 +43,13 @@ N_POLY = 1.2
 V_TANK = 15 * 3.785411784e-3
 A_HOSE = math.pi / 4 * (0.25 * 0.0254) ** 2
 DUR, DT = 30.0, 0.25
+TANK_P0 = 121.0 * PSI + PA          # static tank pressure when the valve opens (event day ~120 psig)
+READINGS = [(4.5, 101), (8.5, 92), (12.5, 86), (16.5, 80), (22.5, 72), (30.5, 61)]   # psig, flowing
 
 
 def p_supply(t):
-    return 135.7 * PSI * (1 + 0.00319 * t) ** -6
+    """hose-only test decay (fit to the flowing readings); used only to fit K_HOSE"""
+    return 123.9 * PSI * (1 + 0.00279 * t) ** -6
 
 
 def t_supply(t):
@@ -84,6 +91,28 @@ def hose(P1, T, P2):
     if x >= 1:
         return 0.0
     return A_HOSE * P1 * _g(x, K_HOSE) / math.sqrt(R * T)
+
+
+class Tank:
+    """15 gal tank, polytropic blowdown from P0 (n = N_POLY), drained by the hose flow"""
+    def __init__(self, P0=TANK_P0):
+        self.P0 = P0; self.m0 = P0 * V_TANK / (R * T0); self.m = self.m0
+
+    def state(self):
+        P = self.P0 * (self.m / self.m0) ** N_POLY
+        return P, T0 * (P / self.P0) ** ((N_POLY - 1) / N_POLY)
+
+    def drain(self, mdot, dt):
+        self.m = max(self.m - mdot * dt, 1e-9)
+
+
+def hose_only(P0=p_supply(0), dt=0.05, dur=31.0):
+    """tank blowdown with the hose open to air: (t, psig) for checking against READINGS"""
+    tk = Tank(P0); out = []
+    for i in range(int(dur / dt)):
+        P, T = tk.state(); out.append((i * dt, (P - PA) / PSI))
+        tk.drain(hose(P, T, PA), dt)
+    return out
 
 
 # ---------------- engine demand models ----------------
@@ -150,14 +179,14 @@ def make_piston(kind, cutoff, scale=1.0):
     return demand, None, {}
 
 
-def simulate(demand, tip_r, G, RL, record=False):
+def simulate(demand, tip_r, G, RL, record=False, P0=TANK_P0):
     n = int(round(DUR / DT))
-    P = np.zeros(n); rec = {k: np.zeros(n) for k in ("ps", "pe", "rpm", "m")} if record else None
+    P = np.zeros(n); rec = {k: np.zeros(n) for k in ("ps", "pe", "rpm", "m", "T")} if record else None
     w = 3000 * math.pi / 30
     Imax = rg = tip = 0.0
+    tank = Tank(P0)
     for i in range(n):
-        t = i * DT
-        ps, T = p_supply(t), t_supply(t)
+        ps, T = tank.state()
         for _ in range(6 if i == 0 else 3):
             lo, hi = PA, ps
             for _ in range(22):
@@ -178,7 +207,8 @@ def simulate(demand, tip_r, G, RL, record=False):
             tip = max(tip, w * tip_r)
         if record:
             rec["ps"][i] = (ps - PA) / PSI; rec["pe"][i] = (pe - PA) / PSI
-            rec["rpm"][i] = w * 30 / math.pi; rec["m"][i] = m
+            rec["rpm"][i] = w * 30 / math.pi; rec["m"][i] = m; rec["T"][i] = T
+        tank.drain(m, DT)
     win = int(round(1 / DT))
     roll = np.convolve(P, np.ones(win) / win, "valid")
     out = dict(avg=P.mean(), E=P.sum() * DT, peak=roll.max(), peak_t=roll.argmax() * DT, Imax=Imax, rg=rg, tip=tip,
@@ -207,9 +237,12 @@ def job(args):
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     print(f"Hose fit: K = {K_HOSE:.1f} (fL/D + fittings), choked below P_out/P_in = {X_STAR:.3f}")
-    for t in (0, 10, 20, 30):
-        print(f"  t={t:2d}s supply {(p_supply(t)-PA)/PSI:5.1f} psig, {t_supply(t)-273.15:5.1f} C, hose-only flow "
-              f"{hose(p_supply(t), t_supply(t), PA)*1e3:5.1f} g/s ({hose(p_supply(t), t_supply(t), PA)/vm.RHO_STD*60/0.0283168:4.1f} SCFM)")
+    print("Check, tank balance with the hose open to air vs gauge readings:")
+    ho = hose_only()
+    for t, p in READINGS:
+        pm = min(ho, key=lambda s: abs(s[0] - t))[1]
+        print(f"  t={t:4.1f}s model {pm:5.1f} psig, reading {p} psig ({pm - p:+.1f})")
+    print(f"Run start: tank {(TANK_P0-PA)/PSI:.0f} psig static, engine attached, tank drains at the engine's flow")
     jobs = []
     jobs += [("piston", k, c, G, RL, sc) for k in ("single", "double") for c in (1.0, 0.7, 0.5, 0.4)
              for G in (0.5, 1.0, 1.5, 2.0, 3.0) for RL in (12, 20, 30) for sc in (0.25, 0.5, 1.0)]
@@ -217,7 +250,7 @@ def main():
              for f in (1, 2) for G in (2.0, 3.0, 4.0, 6.0) for RL in (16, 20, 30)]
     jobs += [("compound", s, e, f, G, RL) for s in (0.25, 0.5, 1.0) for e in (0.15, 0.2, 0.25, 0.3) for f in (1, 2)
              for G in (2.0, 3.0, 4.0) for RL in (16, 20, 30)]
-    with Pool(4) as pool:
+    with Pool(min(16, os.cpu_count() or 4)) as pool:
         res = pool.map(job, jobs, chunksize=2)
     ok = [r for r in res if r["ok"]]
     import pickle
@@ -261,10 +294,9 @@ def main():
 
     # ---- plots ----
     fig, ax = plt.subplots(1, 3, figsize=(18, 5.4))
-    tt = np.linspace(0, 30, 121)
-    ax[0].plot(tt, [(p_supply(t) - PA) / PSI for t in tt], "k-", lw=2, label="measured supply (fit)")
-    meas = [(0, 121), (4.5, 101), (8.5, 92), (12.5, 86), (16.5, 80), (22.5, 72), (30.5, 61)]
-    ax[0].plot(*zip(*meas), "ko", ms=5, label="gauge readings from video")
+    ho = [s for s in hose_only() if s[0] <= 30]
+    ax[0].plot(*zip(*ho), "k-", lw=2, label="hose-only test, tank model")
+    ax[0].plot(*zip(*([(0, 121)] + READINGS)), "ko", ms=5, label="gauge readings from video")
     cols = {"compound": "C3", "vane": "C0", "piston": "C2"}
     recs = {}
     for kind, r in best.items():
@@ -276,18 +308,22 @@ def main():
         else:
             d, tr, _ = make_piston(a[1], a[2], a[5]); G, RL = a[3], a[4]
         rc = simulate(d, tr, G, RL, record=True)["rec"]; recs[kind] = rc
+        ax[0].plot(rc["t"], rc["ps"], color=cols[kind], ls=":", lw=1.8, label=f"tank, {kind}")
         ax[0].plot(rc["t"], rc["pe"], color=cols[kind], ls="--", lw=1.8, label=f"engine inlet, {kind}")
         ax[1].plot(rc["t"], rc["P"], color=cols[kind], lw=2, label=f"{kind}: avg {r['avg']:.0f} W, peak {r['peak']:.0f} W")
         ax[2].plot(rc["t"], rc["m"] * 1e3, color=cols[kind], lw=2, label=kind)
-    ax[2].plot(tt, [hose(p_supply(t), t_supply(t), PA) * 1e3 for t in tt], "k:", lw=2, label="hose open to air (test)")
-    ax[0].set(title="Supply and engine inlet pressure", xlabel="s after valve opens", ylabel="psig", xlim=(0, 30))
+    tk = Tank(p_supply(0)); hf = []
+    for i in range(121):
+        Pt, Tt = tk.state(); f = hose(Pt, Tt, PA); hf.append((i * 0.25, f * 1e3)); tk.drain(f, 0.25)
+    ax[2].plot(*zip(*hf), "k:", lw=2, label="hose open to air (test)")
+    ax[0].set(title="Tank and engine inlet pressure", xlabel="s after valve opens", ylabel="psig", xlim=(0, 30))
     ax[1].set(title="Load power, best design of each type", xlabel="s", ylabel="W", xlim=(0, 30))
     ax[2].set(title="Air flow", xlabel="s", ylabel="g/s", xlim=(0, 30))
     for a_ in ax:
         a_.grid(alpha=0.3); a_.legend(fontsize=8); a_.set_ylim(bottom=0)
-    fig.suptitle("Measured supply: 121 psig start, 25 ft 1/4\" hose, regulator open, Baldor 2 hp")
+    fig.suptitle("Measured supply: 15 gal tank from 121 psig, 25 ft 1/4\" hose, regulator open, Baldor 2 hp")
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    fig.savefig(os.path.join(here, "real_supply.png"), dpi=120)
+    fig.savefig(os.path.join(here, "results", "real_supply.png"), dpi=120)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,9 @@ and how much vane leakage and piston inlet-valve loss matter.
 2. Piston with an inlet valve modelled as an orifice (60, 40, 25 mm2, Cd 0.7).
 3. Leakage breakdown at t = 0 for single vane and compound.
 4. Vane leak gap sweep: 0.03 mm (default guess), 0.015 mm, 0.
-Findings (2026-12-05): hose is near max flow, so engines that pass more air (vane leaks)
+2026-12-05 22:45 UTC: real_supply.py now uses a tank mass balance from 121 psig; section 3
+takes its t = 0 operating point from the runs in section 1 instead of fixed numbers.
+Findings (2026-12-05, before that change): hose is near max flow, so engines that pass more air (vane leaks)
 sit at lower inlet pressure. Valve loss changes the piston by < 2%. Leak gap decides the
 vane vs piston ranking.
 Run from this folder: python3 inlet_leak_study.py
@@ -43,8 +45,9 @@ def stats(name, d, tr, G, RL, inner=None):
          f" | flow g/s {c['m'][0]*1e3:4.1f}->{c['m'][-1]*1e3:4.1f} | air {c['m'].sum()*rs.DT*1e3:4.0f} g"
          f" | {r['E']/(c['m'].sum()*rs.DT*1e3):4.1f} J/g")
     if inner:
-        s += " | inside psig " + "/".join(f"{(inner(d, c['pe'][i]*PSI+PA, rs.t_supply(i*rs.DT), c['rpm'][i]*math.pi/30)-PA)/PSI:.0f}" for i in (0, 60, 119))
+        s += " | inside psig " + "/".join(f"{(inner(d, c['pe'][i]*PSI+PA, c['T'][i], c['rpm'][i]*math.pi/30)-PA)/PSI:.0f}" for i in (0, 60, 119))
     print(s, flush=True)
+    return c
 
 
 def main():
@@ -53,14 +56,14 @@ def main():
     for A in (60e-6, 40e-6, 25e-6):
         for RL in (16, 20):
             d, tr, _ = piston_valved("single", 0.4, A); stats(f"piston 150cc 40% valve {A*1e6:.0f}mm2 1:1 {RL}R", d, tr, 1.0, RL, inner_pc)
-    d, tr, _ = rs.make_compound(1.0, 0.30, 2); stats("compound 22/59 off .30 2-face 4:1 16R", d, tr, 4.0, 16, inner_ph)
-    d, tr, _ = rs.make_single_vane(20e-6, 0.35, 0.5, 2); stats("vane 20cc off .35 50% 8:1 30R", d, tr, 8.0, 30, inner_pc)
+    d, tr, _ = rs.make_compound(1.0, 0.30, 2); cc = stats("compound 22/59 off .30 2-face 4:1 16R", d, tr, 4.0, 16, inner_ph)
+    d, tr, _ = rs.make_single_vane(20e-6, 0.35, 0.5, 2); cv = stats("vane 20cc off .35 50% 8:1 30R", d, tr, 8.0, 30, inner_pc)
 
-    print("\n== 3. Leakage at t = 0")
-    T = rs.t_supply(0)
+    print("\n== 3. Leakage at t = 0 (inlet pressure and speed from the runs above)")
+    T = cv["T"][0]
     d, tr, info = rs.make_single_vane(20e-6, 0.35, 0.5, 2)
     g = cp.geometry(info["Rh"], 0.35, 20e-6)
-    m, W, x = d(35.1 * PSI + PA, T, 10642 * math.pi / 30)
+    m, W, x = d(cv["pe"][0] * PSI + PA, T, cv["rpm"][0] * math.pi / 30)
     lk = orifice(x["pc"], T, PA, g["a_leak"], 0.8)
     print(f"single vane: flow {m*1e3:.2f} g/s, leak {lk*1e3:.2f} g/s ({lk/m*100:.0f}%), leak area {g['a_leak']*1e6:.1f} mm2")
     gh = cp.geometry(0.020, 0.30, cp.DISP_HP); gl = cp.geometry(0.028, 0.30, cp.DISP_LP)
@@ -68,7 +71,7 @@ def main():
                ports={"p": (2 * gh["kidney"](30, 90), 2 * gl["kidney"](30, 67.5))})
     Tm = 240
     for _ in range(6):
-        m, ph, p1, p2, W, Tm = cp.chain(49.8 * PSI + PA, T, 4095 * math.pi / 30, "p", Tm, geo)
+        m, ph, p1, p2, W, Tm = cp.chain(cc["pe"][0] * PSI + PA, cc["T"][0], cc["rpm"][0] * math.pi / 30, "p", Tm, geo)
     lh = orifice(ph, T, p1, gh["a_leak"], 0.8); ll = orifice(p2, Tm, PA, gl["a_leak"], 0.8)
     print(f"compound: flow {m*1e3:.2f} g/s, HP leak {lh*1e3:.2f} g/s, LP leak {ll*1e3:.2f} g/s; "
           f"HP in {(ph-PA)/PSI:.1f}, HP out {(p1-PA)/PSI:.1f}, LP in {(p2-PA)/PSI:.1f} psig")

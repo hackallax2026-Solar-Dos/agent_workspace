@@ -2,6 +2,32 @@
 
 Prepared by Codex for Parthiv on 2026-12-05. Status is proposed. Power figures below are steady-running simulation results. Startup and production output still need bench measurements.
 
+## Direct-drive compound vane
+
+Use **six sliding vanes per stage**, two eccentric housings on a common shaft, and a direct coupling to the **1 hp Baldor CDP3450**. Feed the high-pressure stage (HP) from the hose, route its exhaust to the low-pressure stage (LP), and exhaust LP to atmosphere. Use one ported end face per stage for the first build. Start with **12 Ω**, made from one 10 Ω and two 1 Ω resistors in series.
+
+| Starting geometry | HP stage | LP stage |
+| --- | ---: | ---: |
+| Geometric displacement | 45 cc/rev | 108 cc/rev |
+| Housing bore | 60.0 mm | 80.0 mm |
+| Rotor outside diameter | 51.6 mm | 67.2 mm |
+| Rotor center offset | 4.2 mm | 6.4 mm |
+| Active axial length | 29.8 mm | 35.2 mm |
+| Vanes | 6 | 6 |
+| Nominal radial vane travel | 8.4 mm | 12.8 mm |
+| Inlet port arc | 30°–95° | 30°–75° |
+| Outlet port arc | 205°–325° | 205°–325° |
+
+Measure port angles from the minimum-clearance line in the direction of rotation. The active stack is about 65 mm long before the end plates, bearings and coupling. The model used 3 mm nominal vane thickness and 40% minimum vane length retained in its slot at full extension. That gives about 14 mm minimum radial vane length for HP and 21.3 mm for LP. Size the actual vanes and clearances to the as-built slots and material. Use positive vane bias so they contact the bore at rest. Keep the interstage passage short and check for restriction. The model combines the HP exhaust and LP inlet port areas to about 43 mm² effective geometric area before applying its flow coefficient.
+
+The LP takes more volume per revolution because the same air has expanded and is at lower density. In the nominal 12 Ω calculation the hose feeds HP at about 48 psig, the modeled HP exhaust manifold is around 22 psig, and the LP inlet is about 19 psig. The LP chamber volume grows by about 1.75× between inlet closing and exhaust opening. Applying the ideal relation $P V^{1.4}=\mathrm{constant}$ with absolute pressure, its estimated chamber pressure at opening is about 1 psig above atmosphere. The same calculation predicts about 26 psig in the HP chamber at its exhaust opening versus 22 psig in the HP exhaust manifold. Some pressure is still lost at release and transfer. A replaceable port plate lets the team try earlier LP inlet closure if chamber release pressure is too high, or later closure if it overexpands. [NASA expansion relation](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/compression-and-expansion/)
+
+At a 30 µm effective leakage gap and 70% assumed mechanical efficiency, the 12 Ω case gives **340 W average / 346 W best 1 s**, about **1,970–2,000 rpm**, **1.9 N·m** shaft torque and **5.37 A** maximum current. The 10, 12, 14 and 16 Ω cases give about 334, 340, 342 and 343 W average. Start at 12 Ω to keep rotor speed around 2,000 rpm and leave room for better-than-modeled sealing. Six vanes were within about 2 W of eight in a matched single-face comparison using 105° HP and 85° LP inlet closure and the study's friction assumptions.
+
+At 12 Ω, changing the effective leakage gap from 30 to 50 to 75 µm changes the prediction from roughly 340 to 219 to 117 W at 70% mechanical efficiency. At 55% mechanical efficiency and 30 µm the model gives about 254 W. Effective gap is a model input for the combined leak paths. It can be estimated by testing the assembly. For reliable operation, prioritize end-face sealing, free vane travel, and alignment. With the air isolated, verify free rotation and breakaway across shaft positions. Use the event's pressure-rated and guarded setup and confirm repeatable starts at low supply pressure before a full run. Record loaded hose-end and interstage pressure, generator rpm and resistor voltage. [Starting torque varies with rotor position](https://www.atlascopco.com/en-us/itba/industry-solutions/Airmotors/technicalguide/performance)
+
+The direct-drive sweep used the measured-regulated hose fit and the compound model at [95e0093](https://github.com/hackallax2026-Solar-Dos/agent_workspace/commit/95e009338a389e25a63a5bee6c0ad2c9c09f3042), with six and eight vanes, 16–120 cc HP displacement, 1.8–3.0 LP/HP ratios, alternate inlet cutoff and port-face counts, and both Baldor generators. The selected geometry was rerun with a converged torque balance. Dimensions describe the gas-path layout. Fits, pressure-containing construction, startup torque and actual electrical output require bench verification.
+
 ## Vane primary, turbine backup
 
 Team choice recorded by Codex for Parthiv on 2026-12-05. The generator, gearing and load pairings below are proposals. The calculations use the one-tank regulated supply in the next section.

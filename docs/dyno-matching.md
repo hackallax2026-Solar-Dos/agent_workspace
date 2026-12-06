@@ -2,6 +2,32 @@
 
 Prepared by Codex for Parthiv on 2026-12-05. Status is proposed. Power figures below are steady-running simulation results. Startup and production output still need bench measurements.
 
+## Compact compound vane with 2:1 reduction
+
+If a 2:1 reduction is available, start with **22.5 cc/rev HP and 54 cc/rev LP**, six vanes per stage and a **1 hp Baldor at 12 Ω**. The air shaft turns twice per generator turn. Halving displacement roughly preserves intake volume per second at twice the shaft speed, while the reduction multiplies the engine torque delivered to the generator. Shrink both the bore and the active length so the plates have less span to flatten and seal.
+
+| Starting geometry | HP stage | LP stage |
+| --- | ---: | ---: |
+| Geometric displacement | 22.5 cc/rev | 54 cc/rev |
+| Housing bore | 48.0 mm | 64.0 mm |
+| Rotor outside diameter | 41.3 mm | 53.8 mm |
+| Rotor center offset | 3.36 mm | 5.12 mm |
+| Active axial length | 23.3 mm | 27.5 mm |
+| Inlet port arc | 30°–95° | 30°–75° |
+| Outlet port arc | 205°–325° | 205°–325° |
+
+The active stack is **50.8 mm** versus 65 mm in the direct-drive design. Bores are 20% smaller. Use one ported face per stage and measure port angles from minimum clearance in the direction of rotation. Keep the interstage passage short. With ports scaled down, the modeled inlet and effective transfer areas are about 30 and 27 mm² versus 46 and 43 mm² for direct drive. Check loaded inlet and interstage pressure to identify port or manifold restrictions before changing the displacement.
+
+At 12 Ω and a 30 µm effective leakage gap, the model gives **345 W average / 351 W best 1 s**, with **about 2,000 rpm at the generator**, **4,000 rpm and 1 N·m at the vane shaft**, and about **5.4 A** maximum current. It predicts about **54 psig at the hose end**, **21 psig at the LP inlet**, and **about 2 psig in the LP chamber at exhaust opening**. The smaller plates and shorter leakage paths help at equal clearance in the model. The LP vane tip speed rises from roughly 10 to 16 m/s, so check free vane motion, face rubbing and starts with the reduction installed.
+
+| Effective leakage gap | Direct-drive 45/108 cc, 12 Ω | 2:1, 22.5/54 cc, 12 Ω |
+| --- | ---: | ---: |
+| 30 µm | 340 W | 345 W |
+| 50 µm | 219 W | 242 W |
+| 75 µm | 117 W | 147 W |
+
+The comparison holds the one-tank hose fit, port timing, six-vane count and 70% assumed mechanical efficiency constant and uses 96% assumed efficiency for the single reduction. The effective gap represents all modeled leak paths. Use the measured finish and fit to establish the actual clearances. Prioritize low-drag end-face sealing and confirm the pulley or gear alignment under load. The results are steady-running estimates.
+
 ## Direct-drive compound vane
 
 Use **six sliding vanes per stage**, two eccentric housings on a common shaft, and a direct coupling to the **1 hp Baldor CDP3450**. Feed the high-pressure stage (HP) from the hose, route its exhaust to the low-pressure stage (LP), and exhaust LP to atmosphere. Use one ported end face per stage for the first build. Start with **12 Ω**, made from one 10 Ω and two 1 Ω resistors in series.

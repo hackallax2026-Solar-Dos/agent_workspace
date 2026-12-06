@@ -28,6 +28,34 @@ At 12 Ω and a 30 µm effective leakage gap, the model gives **345 W average / 3
 
 The comparison holds the one-tank hose fit, port timing, six-vane count and 70% assumed mechanical efficiency constant and uses 96% assumed efficiency for the single reduction. The effective gap represents all modeled leak paths. Use the measured finish and fit to establish the actual clearances. Prioritize low-drag end-face sealing and confirm the pulley or gear alignment under load. The results are steady-running estimates.
 
+### Assembly, port windows and first-fit clearances
+
+[Assembly and port sketch](diagrams/compact-vane-2-to-1.svg). The two face views look from the pulley end. Both rotors turn clockwise in that view. Locate the HP pockets on the rotor-facing side of the front plate and the LP pockets on the LP-facing side of the center plate. The opposite face of the center plate closes the HP stage. Route HP exhaust to LP inlet through a short external passage with about **8–10 mm actual clear bore**. Provide roughly **6 mm clear flow diameter** through added passages to the HP inlet plenum where the fitting allows. Seal static joints outside the working bore and use a shaft bushing or seal at the partition to limit stage-to-stage bypass.
+
+| Port | Arc from minimum gap, in direction of rotation | Starting face-window area |
+| --- | --- | ---: |
+| HP inlet | 30°–95° | 30 mm² |
+| HP exhaust to transfer | 205°–325° | 115 mm² |
+| LP inlet from transfer | 30°–75° | 28 mm² |
+| LP exhaust to atmosphere | 205°–325° | 230 mm² |
+
+These are open areas of curved face windows. The two inlet areas are equivalent to round holes of about 6.1 mm and 6.0 mm diameter respectively. Feed each crescent from a plenum or cross-drilled passage and round and deburr the window within its angular boundaries. The starting outline takes the middle 70% of the available crescent area at each angle. With angle $\theta$ measured about the shaft, bore radius $R$, eccentricity $e$ and tangent-model rotor radius $r=R-e$, the bore intersection distance is $\rho=-e\cos\theta+\sqrt{R^2-e^2\sin^2\theta}$. The sketch uses radii $\sqrt{r^2+f(\rho^2-r^2)}$ for $f=0.15$ and $0.85$. Keep the 65° land from the end of exhaust to the next inlet opening, compared with the 60° vane pitch. Add area radially where the chamber is wider while preserving that land.
+
+The modeled transfer includes the two windows in series and has about 27.3 mm² effective geometric area before applying its discharge coefficient. At the nominal 12 Ω point the calculated pressure drop from HP exhaust to LP inlet is about 6 psi. A 30% reduction in effective transfer area raises it to 12 psi and drops modeled average output from 345 W to 320 W. A 20% increase lowers it to about 4 psi and gives 353 W. The 30/28 mm² inlet windows are a first build target. If the transfer drop is high, retain the angular lands and widen the LP inlet toward 33–34 mm² where it is practical.
+
+The following are **cold first-fit targets for finished surfaces** with supported shafts and similar-metal rotor and housing. Check the entire rotation after tightening the end plates. Actual fits depend on plate flatness, bearing end float, shaft runout, pressure deflection and material temperature.
+
+| Fit | First-build clearance | How to set it |
+| --- | ---: | --- |
+| Rotor OD to bore at the 0° seal line | 0.06–0.10 mm radial, start at 0.08 mm | At the stated bore and offset, 0.08 mm gives rotor ODs of **41.12 mm HP and 53.60 mm LP**. Recalculate using measured bore and offset. |
+| Rotor face to each end plate | 0.05–0.08 mm per face, start with about 0.12 mm total | Use hard shims or a solid shimmed stack and control shaft end float so the rotor cannot use the whole gap on one side. Keep compressed gasket thickness outside this gap-setting stack. |
+| Vane flanks to slot walls | 0.06–0.10 mm total | A measured 3.00 mm blade starts in a 3.06–3.10 mm slot. Fit and deburr over the full vane stroke. |
+| Vane tip to bore | Spring-biased sliding contact | Use light bias. Start with approximately 12 mm radial blade length for HP and 18 mm for LP, leaving roughly 40% of each blade engaged at full extension. Check retraction depth with the spring fully compressed. |
+
+If using acetal blades, account for axial expansion separately. A 27.5 mm piece of common Delrin grades changes length about 0.09–0.11 mm for a 30 °C change before accounting for metal growth. Leave end travel based on the actual blade material and temperature range. For a printed trial, compare blade/slot coupons across roughly 0.15–0.30 mm of added slot width and finish sealing faces before targeting precision gaps. [Delrin thermal expansion data](https://www.delrin.com/wp-content/uploads/2023/10/Delrin-Design-Guide-Mod-3.pdf#page=34) · [Prusa fit guidance](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135) · [Radial and axial leakage study](https://www.sciencedirect.com/science/article/pii/S036054421931792X)
+
+Check hand rotation of the bolted assembly with air isolated and the vanes installed. With sections assembled, use a guarded low-pressure air test to check repeatable starts and measure interstage pressure. Use pressure-rated construction for the supply pressure that can reach a stalled motor. The drawing shows the gas path and internal fit targets. Pressure-containing wall and plate thicknesses, fasteners and bearing fits still need design checks.
+
 ## Direct-drive compound vane
 
 Use **six sliding vanes per stage**, two eccentric housings on a common shaft, and a direct coupling to the **1 hp Baldor CDP3450**. Feed the high-pressure stage (HP) from the hose, route its exhaust to the low-pressure stage (LP), and exhaust LP to atmosphere. Use one ported end face per stage for the first build. Start with **12 Ω**, made from one 10 Ω and two 1 Ω resistors in series.

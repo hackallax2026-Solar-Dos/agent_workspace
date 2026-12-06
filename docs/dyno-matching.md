@@ -2,7 +2,29 @@
 
 Prepared by Codex for Parthiv on 2026-12-05. Status is proposed. Power figures below are steady-running simulation results. Startup and production output still need bench measurements.
 
-## Updated supply and first test
+## Vane primary, turbine backup
+
+Team choice recorded by Codex for Parthiv on 2026-12-05. The generator, gearing and load pairings below are proposals. The calculations use the one-tank regulated supply in the next section.
+
+- **Single-stage starting point:** Six vanes, about 16 cc/rev, a 44 mm bore, 37.8 mm rotor OD, 3.1 mm offset and 19.7 mm active length. At the same bore and offset, a 20 cc rotor needs 24.6 mm active length. Test the Baldor CDP3450 with 4:1 reduction and 12 Ω first. The 30 µm effective-gap model produces 316 W average, 321 W best 1 s and 1,931 rpm (about 7,720 rpm at the vane shaft). At 5:1 and 12 Ω it gives 329 W average, 335 W best 1 s and 1,972 generator rpm (about 9,860 rotor rpm). Share the 4:1 drive with the compound design if it is easier to build and verify.
+- **Compound starting point:** The existing 16/44 cc two-stage design with the 1 hp Baldor and 4:1 reduction gives 389 W average at 10 Ω and 392 W at 8 Ω with a 30 µm effective gap. Start at 10 Ω and compare 8 Ω. The latter point is about 1,790 rpm and 2.47 N·m at the generator and about 7,150 rpm at the vane shaft. The 2 hp Baldor at 5:1 and 20 Ω gives 379 W average under the same gap assumption.
+- **Turbine starting point:** Use one tangential jet and a changeable throat. For a single converging nozzle with assumed discharge coefficient 0.8, 3.0, 3.5 and 4.0 mm throat diameters correspond to model start points of roughly 77, 62 and 49 psig immediately upstream of the nozzle and 8.4, 9.6 and 10.3 g/s respectively. A 3.5 mm throat is a flow-matching starting point. Choose rotor size and reduction from the measured loaded speed, with a verified rotor speed limit. As a low-drag first dyno, the 24 V Pittman at 8 Ω gives 37 W and 0.15 N·m required at 2,950 rpm. For a stronger turbine, the 1 hp Baldor at 33 Ω gives 106 W at 1,800 rpm if the turbine and gearing can supply 0.79 N·m at the generator shaft.
+
+| Effective leak-gap assumption | Single, 16 cc, 5:1, 12 Ω | Compound, 16/44 cc, 4:1, 8 Ω |
+| --- | ---: | ---: |
+| 7.5 µm | | 494 W |
+| 15 µm | | 458 W |
+| 30 µm | 329 W | 392 W |
+| 75 µm | 182 W | 233 W |
+| 150 µm | 54 W | 81 W |
+
+Values are modeled 30-second electrical averages for the stated fixed pairings. The effective gap is a lumped leakage parameter, including end-face paths. It is not a fabrication tolerance. The single-stage comparison used one port face, 70% assumed mechanical efficiency, and a 30–90° inlet and 210–330° outlet relative to the modeled seal line. At 30 µm, porting both faces raises the modeled 5:1 single-stage result from 329 W to 340 W. The team’s two-dimensional CFD leaves end-face leakage unverified, so test whether the faces seal and the vanes slide freely before spending fabrication time on a second stage.
+
+In the same hose model, maximizing the ideal adiabatic expansion work over motor-inlet pressure gives about **1.05 kW average of ideal air power**, near **60 psig at the engine and 9.7–10 g/s**. The estimate uses $P_\mathrm{air}=\dot m c_p T[1-(P_\mathrm{amb}/P_\mathrm{in})^{(\gamma-1)/\gamma}]$, absolute pressure for the ratio, and tank mass balance over the 30 seconds. It assumes an ideal expander, no added heat and instantaneous load matching. It is not an electrical prediction. A one-day vane target of about **200–300 W average (6–9 kJ)** is a planning estimate. **300–400 W** would be a strong result, and **450–500 W** is the tight-sealing compound model's stretch case. For the simple turbine, **20–50 W** is a useful backup milestone while learning its loaded curve. [NASA turbine work equation](https://www.grc.nasa.gov/WWW/K-12/BGP/powtrbth.html)
+
+For each build, log generator rpm, pressure at the engine inlet and voltage across the resistor. Use $I=V_L/R_L$ and average the samples of $P_L=V_L^2/R_L$. Test several loads with the same starting tank pressure. Hold the generator within its verified speed/current limits. The event lists 9.7 A continuous for the 1 hp Baldor. A reduction of $G$ targets $n_\mathrm{generator}=n_\mathrm{engine}/G$, with a generator shaft torque requirement referred to the air-engine shaft of $T_g/(\eta_\mathrm{drive}G)$. Choose the ratio from loaded rpm and torque.
+
+## Updated supply and piston comparison
 
 The organizer clarification supplied with IMG_3170.mov specifies one ~200 psig charge, a 120 psig regulator setting, and a 25 ft, nominal 1/4 in polyurethane hose with a 1/4 NPT connection. The label photo confirms a nominal 15 US gal receiver. The upper gauge in the video is labeled **Tank**. The lower gauge is the regulated output. The air noise starts around video time 2.6 s. Approximate readings are by eye, with about ±5 psi reading uncertainty. The regulated gauge is around 115–120 psig most of the run and falls toward tank pressure near the end.
 
@@ -14,6 +36,21 @@ For the 30 s endpoint, use about 113 psig by interpolation. Assume a compressor-
 
 The loaded rerun uses the same engine models and starts the tank at 198 psig. It solves the hose/engine flow balance with a hose inlet of $\min(P_\mathrm{tank},P_\mathrm{regulated})$, a 116 psig effective cap while flowing, and a separate fitted hose-loss coefficient, $K=67.9$ at $n=1.2$. The open-hose tank pressure fit has 1.9 psi RMS error and yields 11.7 g/s over 30 s. Refitting at the isothermal and adiabatic limits yields 13.5 and 10.3 g/s. The fit is based on a discharge to atmosphere. The pressure-flow relationship with an engine attached is modeled.
 
+### Hose-end pressure and flow over 30 seconds
+
+The open hose discharges to ambient. The tank and regulator pressures in the open-hose columns are upstream of it. The nozzle and vane pressures are at the hose end immediately upstream of each load. Readings in this table come from the central fit at $n=1.2$. Allow for gauge-reading error, cooling uncertainty and the unknown actual load resistance to air flow.
+
+| Time | Open tank | Open regulator | Open flow | Hose end with 3.5 mm nozzle | Nozzle flow | Hose end with 16 cc vane, 4:1 and 12 Ω | Vane flow |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 s | 198 psig | 116 psig | 11.5 g/s | 62 psig | 9.6 g/s | 51 psig | 10.2 g/s |
+| 10 s | 168 psig | 116 psig | 11.6 g/s | 62 psig | 9.7 g/s | 50 psig | 10.3 g/s |
+| 20 s | 139 psig | 116 psig | 11.8 g/s | 62 psig | 9.8 g/s | 50 psig | 10.5 g/s |
+| 30 s | 111 psig | 111 psig | 11.5 g/s | 62 psig | 9.9 g/s | 50 psig | 10.6 g/s |
+
+The central model predicts a mild rise in mass flow as the air cools during regulation. The open-hose flow falls again after about 28 s, when tank pressure falls below the modeled 116 psig regulator cap. The nozzle and vane draw less air and the tank retains enough pressure to hold regulation through the 30 s.
+
+### Piston model results
+
 | Setup | 121 psig tank average | Regulated run average / best 1 s | Max current | Max generator rpm |
 | --- | ---: | ---: | ---: | ---: |
 | 150 cc piston, 1 hp Baldor, direct, 5 Ω | 263 W | 482 / 490 W | 9.91 A | 1,614 |
@@ -22,7 +59,7 @@ The loaded rerun uses the same engine models and starts the tank at 198 psig. It
 | 150 cc piston, 2 hp Baldor, direct, 20 Ω | 261 W | 477 / 485 W | 4.93 A | 1,414 |
 | 16/44 cc vane, 1 hp Baldor, 4:1 reduction, 8 Ω | 178 W | 392 / 399 W | 7.06 A | 1,787 |
 
-**Bench the 150 cc piston at 40% cutoff direct to the 1 hp Baldor with 8 Ω first.** Make 8 Ω from two 10 Ω resistors in parallel plus three 1 Ω in series. The model puts this at about 1,925–1,970 rpm and 2.64–2.69 N·m running torque at the generator. The modeled piston inlet is 42–43 psig at roughly 10.8 g/s mean even with the upstream regulator near 116 psig. Try 6 Ω once measured current has sufficient headroom. At 5 Ω this nominal run exceeds the generator's 9.7 A continuous current. The 2 hp unit at 20 Ω (two 10 Ω in series) gives nearly the same power with generous current headroom and higher running torque demand, about 3.8 N·m.
+The piston comparison favored 150 cc at 40% cutoff direct to the 1 hp Baldor with 8 Ω. Make 8 Ω from two 10 Ω resistors in parallel plus three 1 Ω in series. The model puts this at about 1,925–1,970 rpm and 2.64–2.69 N·m running torque at the generator. The modeled piston inlet is 42–43 psig at roughly 10.8 g/s mean even with the upstream regulator near 116 psig. At 5 Ω this nominal run exceeds the generator's 9.7 A continuous current. The 2 hp unit at 20 Ω (two 10 Ω in series) gives nearly the same power with generous current headroom and higher running torque demand, about 3.8 N·m.
 
 Refitting across $n=1.0$–$1.4$ gives roughly 395–588 W for the 1 hp piston at 8 Ω and 403–579 W for the 2 hp at 20 Ω. With $n=1.2$ held fixed and the flowing cap swept from 112 to 120 psig, the first pairing gives 471–478 W and the second 471–484 W. The range covers supply-model sensitivity alone. Prototype losses, valve timing, breakaway, and physical spin-up can move actual output. The compound vane at 8 Ω remains a fallback at about 392 W nominal, with a modeled top engine speed near 7,150 rpm.
 

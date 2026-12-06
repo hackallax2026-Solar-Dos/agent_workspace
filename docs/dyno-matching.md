@@ -32,6 +32,8 @@ The comparison holds the one-tank hose fit, port timing, six-vane count and 70% 
 
 [Assembly and port sketch](diagrams/compact-vane-2-to-1.svg). The two face views look from the pulley end. Both rotors turn clockwise in that view. Locate the HP pockets on the rotor-facing side of the front plate and the LP pockets on the LP-facing side of the center plate. The opposite face of the center plate closes the HP stage. Route HP exhaust to LP inlet through a short external passage with about **8–10 mm actual clear bore**. Provide roughly **6 mm clear flow diameter** through added passages to the HP inlet plenum where the fitting allows. Seal static joints outside the working bore and use a shaft bushing or seal at the partition to limit stage-to-stage bypass.
 
+The [OpenFOAM starter](../src/openfoam/compact-vane/README.md) records the complete gas-path dimensions, initial field values, phase convention and SI case setup. Its nominal slider dimensions are **12.00 × 23.27 × 3.00 mm HP** and **18.00 × 27.47 × 3.00 mm LP**, in radial × axial × thickness order. Cut the six **3.08 mm** wide slots through each rotor's active length. Radial slot depths from the finished rotor OD are **12.70 mm HP** and **18.70 mm LP**. Mesh inlet and outlet windows with a **4.0 mm** reference extension from the port plate, then use the measured pocket and drill depths when simulating the actual manifold. The starter uses fixed rotor positions and models port and running gaps. Its flow solves can be used to prepare a moving-rotor study.
+
 | Port | Arc from minimum gap, in direction of rotation | Starting face-window area |
 | --- | --- | ---: |
 | HP inlet | 30°–95° | 30 mm² |

@@ -6,6 +6,71 @@ should be replaced with a measurement when one is available. All scripts are in
 
 ---
 
+## Compound vane: vane count, port timing and rotor geometry sweeps (2026-12-06 01:05 UTC) — CURRENT for the compound vane
+
+Recorded by Claude for Advait. Simulation only; status: proposed. Compound rotary vane only, on the same
+measured supply (`supply.py`) and solver (`compound_fast.py`) as the section below. The piston
+recommendation below is unchanged (267 W vs about 171 W here at the 0.03 mm leak gap).
+
+New in the model (`port_vane_sweep.py`): each stage has four port edges in degrees from the seal line
+(where the rotor nearly touches the housing), in the direction of rotation: inlet opens / inlet closes /
+outlet opens / outlet closes. Cutoff, expansion, blowdown and recompression follow from those edges and
+the vane count; port areas follow the edges (HP outlet and LP inlet kidneys in series as the transfer
+path, and an LP outlet port to atmosphere, `compound_fast.lp_back`). With the old timing and port areas it
+reproduces `compound_fast.py` exactly (152 W / 233 W; stage coefficients equal to 2e-13).
+
+GUESSES added (top of `port_vane_sweep.py` / `geometry_sweep.py`):
+- Friction vs vane count: eta = 1 − 0.30 (0.5 + 0.5 N/6), i.e. 0.70 at 6 vanes, 0.65 at 8. Every result is
+  also given with 0.70 for all counts ("flat"), because this guess decides the vane count.
+- Slots: 3 mm vanes, at least 1.5 mm of rotor between slots at the slot bottom; rotor length at least 10 mm.
+- Vane retention as before (40% of the vane stays in the slot, 6 mm hub radius).
+- Not modelled: vane thickness taking cell volume, ports opening gradually, several vanes in series
+  cutting leakage, swept or offset vane slots, friction depending on rotor size.
+
+**Recommended compound vane (proposed), 5:1 gear, 16 Ω: about 171 W average / 256 W peak (5.1 kJ);
+186 W / 278 W with flat friction.** The original 6-vane timing gave 151 W / 231 W.
+
+| | HP | LP |
+|---|---|---|
+| Displacement | 16 cc/rev | 44 cc/rev |
+| OD (housing bore) | 44 mm | 62 mm |
+| ID (rotor diameter) | 37.8 mm | 51.5 mm |
+| Rotor offset | 3.1 mm (0.14 of housing radius) | 5.3 mm (0.17) |
+| Axial length | 19 mm | 22 mm |
+| Vanes | 8 | 8 |
+| Inlet port | 25° to 110° | 55° to 90° |
+| Outlet port | 200° to 330° | 200° to 290° |
+
+Findings (30 s average W, leak gap 0.03 mm, friction growing with vane count unless stated):
+- **Inlet close is the only port edge that matters much.** HP 100–115° and LP 85–95° are within 1 W of
+  the best for 8 vanes; closing at 70° costs 5–30 W, at 50° about half the power. The two stages do not
+  interact (HP × LP inlet close crossed in `port_vane_sweep.py --fine`).
+- Other edges are flat within about 5 W. Keep HP outlet close at 310–330° (270° costs about 9 W), LP
+  outlet close at 290–310° (350° costs 4–10 W), HP inlet open no later than about 55°.
+- **Vane count, same on both rotors** (original 16/44 cc, bore 36/51 mm): 4: 143, 6: 164, 7: 167, 8: 167,
+  9: 164, 10: 160, 12: 149 W. Flat friction: 132, 164, 174, 181, 188, 191, 197 W. 9 or more vanes leave
+  less than 1.5 mm of web on the HP rotor.
+- **Mixed counts** (`mixed_vane_sweep.py`): no gain with friction growing (6 HP / 8 LP ties 8/8 at 167 W).
+  With flat friction 8 HP / 12 LP gives 191 W / 283 W; the LP rotor has room for 12 vanes (1.7 mm web).
+- **Geometry** (`geometry_sweep.py`, buildable designs only): 16/44 cc is still the best displacement
+  pair. Bore optimum HP 44 mm / LP 62 mm (HP 30: 158, 36: 170, 44: 172, 54: 170, 66: 166 W; LP 42: 160,
+  51: 166, 62: 172, 76: 168, 92: 165 W). LP offset 0.17–0.18 is best and needs the 62 mm bore to hold its
+  vanes; HP cannot be built above about 0.17. Gear 5:1 best (3: 155, 4: 164, 5: 171, 6: 168 W).
+- The whole set of changes is worth about 20 W (151 → 171 W); most comes from the inlet-close angles and
+  8 vanes. The leak gap, friction and retention guesses matter more than the geometry.
+
+Method and cost: stages alternated (sweep HP with LP held, then LP, twice) instead of a full cross;
+displacement pair and gear crossed in full. Runs: broad 4,388 designs / 43 s, fine 9,940 / 74 s, mixed
+8,658 / 107 s, geometry 6,812 / 169 s, geometry `--big` 5,138 / 53 s, one core. Outputs:
+`results/port_vane_sweep.*`, `results/port_vane_sweep_fine.*`, `results/mixed_vane_sweep.*`,
+`results/geometry_sweep.*`, `results/geometry_sweep_big.*`.
+
+Build notes from this session (judgement, not modelled): use straight radial vanes; the radial vane
+length only needs to be about 3.3 × the offset (about 10 mm HP, 18 mm LP); the vanes need springs or air
+under them to seal at start-up.
+
+---
+
 ## Fast sweeps on the tank-model supply, script reorganisation (2026-12-05 23:07 UTC) — CURRENT
 
 Recorded by Claude for Advait. Simulation only. Same supply physics as the tank-model rerun below
@@ -584,6 +649,9 @@ Current scripts (measured supply, tank mass balance), in `src/air-motor-sim/`. R
 | `real_supply.py` | Piston, single vane and compound sweep (pruned grids; `--full` for the old wide grids). Compound runs via `compound_fast`. Writes `results/real_supply.png/.txt`. |
 | `compound_fast.py` | Vectorised compound vane solver, one tank per design, vane-retention check, leak gaps 0.03/0.015/0.0075 mm. Writes `results/compound_fast.png/.txt`. |
 | `offset_leak_sweep.py` | Through-hole compound: offset × leak gap × size × gear/load with the buildability check (360 designs ~6 s). |
+| `port_vane_sweep.py` | Compound vane: vane count × port timing (four edges per stage, degrees from the seal line). `--fine` for 6–9 vanes with 5° inlet-close steps. |
+| `mixed_vane_sweep.py` | Same, with different vane counts on the HP and LP rotors. |
+| `geometry_sweep.py` | Compound vane: bore, rotor diameter, displacement, vane count, inlet close and gear per stage, buildable designs only. `--big` for larger bores and 6:1. |
 | `inlet_leak_study.py` | Inlet pressure and J/g differences between engines; piston inlet-valve area and vane leak-gap sensitivity. |
 | `supply_check.py` | Compares the old imposed decay with the refit and tank mass balance (validated against the hose-only readings). |
 | `vane_motor.py`, `engine_layouts.py`, `compound_ported.py` | Physics libraries only (vane geometry and leakage, piston cycle, compound port chain). |

@@ -85,16 +85,25 @@ def build(grid, gaps):
     return d
 
 
-def lp_inlet(D, m, Tm, wr, iters=4):
-    """LP inlet pressure where LP cells + LP leak pass m. Start from the closed-form answer
-    with the leak choked (true above ~13 psig), then Newton steps for the unchoked case."""
-    kc = D["MIL"] * wr / (R * Tm); k0 = PA * D["MCL"] * wr / (R * Tm)
+def lp_back(D, m, Tm):
+    """LP exhaust back pressure. Atmospheric unless the design table has an LP exhaust port
+    area "AEX" (port_vane_sweep.py); then the pressure that pushes m through it to atmosphere
+    (gas taken at the interstage temperature, which overstates the drop a little)."""
+    if "AEX" not in D:
+        return PA
+    return PA / up_ratio(m * np.sqrt(R * Tm) / (cp.CDP * D["AEX"] * PA))
+
+
+def lp_inlet(D, m, Tm, wr, pb=PA, iters=4):
+    """LP inlet pressure where LP cells + LP leak pass m against back pressure pb. Start from
+    the closed-form answer with the leak choked (true above ~13 psig), then Newton steps."""
+    kc = D["MIL"] * wr / (R * Tm); k0 = pb * D["MCL"] * wr / (R * Tm)
     kl = 0.8 * D["LKL"] * PSI_C / np.sqrt(R * Tm)
-    p = np.maximum((m + k0) / (kc + kl), PA * 1.0001)
-    f = lambda p: np.maximum(0.0, kc * p - k0) + orifice(p, Tm, PA, D["LKL"], 0.8) - m
+    p = np.maximum((m + k0) / (kc + kl), pb * 1.0001)
+    f = lambda p: np.maximum(0.0, kc * p - k0) + orifice(p, Tm, pb, D["LKL"], 0.8) - m
     for _ in range(iters):
         fp = f(p); d = (f(p + 10.0) - fp) / 10.0
-        p = np.maximum(p - fp / np.maximum(d, 1e-12), PA * 1.0001)
+        p = np.maximum(p - fp / np.maximum(d, 1e-12), pb * 1.0001)
     return p
 
 
@@ -110,8 +119,9 @@ def solve_flow(D, ps, T, Tm, w, n_m=26):
         Pe = hose_out(ps, T, m)
         tgt = m * sRT / (cp.CDP * D["AIN"] * Pe)
         ph = np.where(tgt < PSI_C, down_ratio(tgt) * Pe, np.nan)
-        p2 = lp_inlet(D, m, Tm, wr)
-        fmax = np.maximum(0.0, (ph * D["MIL"] - PA * D["MCL"]) / (R * Tm)) * wr + orifice(ph, Tm, PA, D["LKL"], 0.8)
+        pb = lp_back(D, m, Tm)
+        p2 = lp_inlet(D, m, Tm, wr, pb)
+        fmax = np.maximum(0.0, (ph * D["MIL"] - pb * D["MCL"]) / (R * Tm)) * wr + orifice(ph, Tm, pb, D["LKL"], 0.8)
         p1 = p2 / up_ratio(m * sRTm / (cp.CDP * D["AX"] * p2))
         bad = np.isnan(ph) | (fmax < m) | (p1 >= ph)
         mr_h = np.maximum(0.0, (ph * D["MIH"] - p1 * D["MCH"]) / (R * T))
@@ -121,11 +131,12 @@ def solve_flow(D, ps, T, Tm, w, n_m=26):
     m = lo  # last feasible flow
     Pe = hose_out(ps, T, m)
     ph = down_ratio(m * sRT / (cp.CDP * D["AIN"] * Pe)) * Pe
-    p2 = lp_inlet(D, m, Tm, wr)
+    pb = lp_back(D, m, Tm)
+    p2 = lp_inlet(D, m, Tm, wr, pb)
     p1 = np.minimum(p2 / up_ratio(m * sRTm / (cp.CDP * D["AX"] * p2)), ph)
     mr_h = np.maximum(0.0, (ph * D["MIH"] - p1 * D["MCH"]) / (R * T))
     Wh = np.maximum(0.0, D["AH"] * ph - D["BH"] * p1)
-    Wl = np.maximum(0.0, D["AL"] * p2 - D["BL"] * PA)
+    Wl = np.maximum(0.0, D["AL"] * p2 - D["BL"] * pb)
     Tm_new = np.maximum(60.0, T - Wh / np.maximum(mr_h, 1e-12) / CP)
     return m, Pe, ph, p1, p2, Wh + Wl, Tm_new
 
@@ -136,12 +147,13 @@ def simulate(D, record=False):
     Tm = np.full(n, T0 - 50)
     P = np.zeros((steps, n)); Imax = np.zeros(n); rg = np.zeros(n); tip = np.zeros(n)
     rec = {k: np.zeros((steps, n)) for k in ("ps", "pe", "ph", "p2", "rpm", "m", "Tm", "T")} if record else None
+    eta = D.get("eta", vm.ETA_MECH)   # per-design friction (port_vane_sweep.py) or the 0.70 default
     tank = Tank(TANK_P0, n)          # one 15 gal tank per design, drained by that design's flow
     for i in range(steps):
         ps, T = tank.state()
         for _ in range(6 if i == 0 else 3):
             m, Pe, ph, p1, p2, W, Tm = solve_flow(D, ps, T, Tm, w)
-            tq = vm.ETA_MECH * W * D["geta"] / (2 * math.pi) * D["G"]
+            tq = eta * W * D["geta"] / (2 * math.pi) * D["G"]
             wg = np.maximum(0.0, (tq - vm.TDRAG) * (D["RL"] + vm.RW) / vm.KT ** 2)
             w = 0.5 * w + 0.5 * np.maximum(wg * D["G"], 1.0)
         wg = w / D["G"]

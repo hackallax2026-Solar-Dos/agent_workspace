@@ -40,6 +40,10 @@ The loaded rerun uses the same engine models and starts the tank at 198 psig. It
 
 The open hose discharges to ambient. The tank and regulator pressures in the open-hose columns are upstream of it. The nozzle and vane pressures are at the hose end immediately upstream of each load. Readings in this table come from the central fit at $n=1.2$. Allow for gauge-reading error, cooling uncertainty and the unknown actual load resistance to air flow.
 
+The [30-second CSV](../data/hose-blowdown-30s.csv) gives one timestamp and three pairs of pressure and mass-flow columns. Samples run from 0.00 to 30.00 s after the valve opens, at 0.05 s spacing. Pressure is gauge psi, and flow is g/s. The open case uses ambient receiving pressure. The turbine case is a 3.5 mm nozzle at discharge coefficient 0.8. The vane case reproduces the plotted **16 cc single-stage vane with a 4:1 reduction, 1 hp Baldor and 12 Ω**. The vane solver ran at 0.25 s, interpolated here to 0.05 s with its final sample held from 29.75 to 30.00 s. All cases omit the valve-opening and shaft-acceleration transients.
+
+For an absolute-pressure boundary in Pa, multiply the sum of gauge pressure and 14.696 psi by 6,894.757. Divide g/s by 1,000 for kg/s. Use one load case per simulation. Set either pressure or flow as the inlet boundary and use the other column to compare with the solver output. For a different load, solve its operating point against the fitted hose model.
+
 | Time | Open tank | Open regulator | Open flow | Hose end with 3.5 mm nozzle | Nozzle flow | Hose end with 16 cc vane, 4:1 and 12 Ω | Vane flow |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 s | 198 psig | 116 psig | 11.5 g/s | 62 psig | 9.6 g/s | 51 psig | 10.2 g/s |
